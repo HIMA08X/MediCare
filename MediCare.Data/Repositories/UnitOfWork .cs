@@ -10,7 +10,6 @@ using System.Threading.Tasks;
 
 namespace MediCare.Data.Repositories
 {
-
     public sealed class UnitOfWork : IUnitOfWork
     {
         private readonly MediCareDbContext _dbContext;
@@ -20,19 +19,32 @@ namespace MediCare.Data.Repositories
             IAppointmentRepository appointments,
             IDoctorRepository doctors,
             IPatientRepository patients,
-            IClinicSettingsRepository clinicSettings)
+            IClinicSettingsRepository clinicSettings,
+            IMedicalRecordRepository medicalRecords,
+            IPrescriptionRepository prescriptions,
+            IMedicalDocumentRepository medicalDocuments,
+            IAuditLogRepository auditLogs)
         {
             _dbContext = dbContext;
             Appointments = appointments;
             Doctors = doctors;
             Patients = patients;
             ClinicSettings = clinicSettings;
+            MedicalRecords = medicalRecords;
+            Prescriptions = prescriptions;
+            MedicalDocuments = medicalDocuments;
+            AuditLogs = auditLogs;
         }
 
         public IAppointmentRepository Appointments { get; }
         public IDoctorRepository Doctors { get; }
         public IPatientRepository Patients { get; }
         public IClinicSettingsRepository ClinicSettings { get; }
+
+        public IMedicalRecordRepository MedicalRecords { get; }
+        public IPrescriptionRepository Prescriptions { get; }
+        public IMedicalDocumentRepository MedicalDocuments { get; }
+        public IAuditLogRepository AuditLogs { get; }
 
         public Task<int> SaveChangesAsync(
             CancellationToken cancellationToken = default)
@@ -60,9 +72,10 @@ namespace MediCare.Data.Repositories
                 return result;
             });
         }
+
         public async Task AcquireDoctorLockAsync(
-               Guid doctorProfileId,
-               CancellationToken cancellationToken = default)
+            Guid doctorProfileId,
+            CancellationToken cancellationToken = default)
         {
             var resource = $"appointment-doctor:{doctorProfileId}";
 
@@ -79,9 +92,10 @@ namespace MediCare.Data.Repositories
                    """,
                 cancellationToken);
         }
+
         public async Task AddNotificationAsync(
-               Notification notification,
-    CancellationToken cancellationToken = default)
+            Notification notification,
+            CancellationToken cancellationToken = default)
         {
             await _dbContext.Notifications.AddAsync(
                 notification,
