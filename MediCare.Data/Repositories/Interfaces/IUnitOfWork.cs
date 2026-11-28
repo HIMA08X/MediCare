@@ -11,6 +11,14 @@ namespace MediCare.Data.Repositories.Interfaces
     public interface IUnitOfWork
     {
         IAppointmentRepository Appointments { get; }
+        IDoctorRepository Doctors { get; }
+        IPatientRepository Patients { get; }
+        IClinicSettingsRepository ClinicSettings { get; }
+
+        IMedicalRecordRepository MedicalRecords { get; }
+        IPrescriptionRepository Prescriptions { get; }
+        IMedicalDocumentRepository MedicalDocuments { get; }
+        IAuditLogRepository AuditLogs { get; }
 
         Task<int> SaveChangesAsync(
             CancellationToken cancellationToken = default);
@@ -24,12 +32,7 @@ namespace MediCare.Data.Repositories.Interfaces
             CancellationToken cancellationToken = default);
 
         Task AddNotificationAsync(
-           Notification notification,
-           CancellationToken cancellationToken = default);
-
-        IDoctorRepository Doctors { get; }
-        IPatientRepository Patients { get; }
-        IClinicSettingsRepository ClinicSettings { get; }
-
+            Notification notification,
+            CancellationToken cancellationToken = default);
     }
 }

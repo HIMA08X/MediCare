@@ -15,8 +15,8 @@ namespace MediCare.Data
     public static class DependencyInjection
     {
         public static IServiceCollection AddDataServices(
-        this IServiceCollection services,
-        IConfiguration configuration)
+            this IServiceCollection services,
+            IConfiguration configuration)
         {
             var connectionString =
                 configuration.GetConnectionString("MDCDefaultConnection")
@@ -32,6 +32,11 @@ namespace MediCare.Data
             services.AddScoped<IPatientRepository, PatientRepository>();
             services.AddScoped<IClinicSettingsRepository, ClinicSettingsRepository>();
             services.AddScoped<ISpecializationRepository, SpecializationRepository>();
+
+            services.AddScoped<IMedicalRecordRepository, MedicalRecordRepository>();
+            services.AddScoped<IPrescriptionRepository, PrescriptionRepository>();
+            services.AddScoped<IMedicalDocumentRepository, MedicalDocumentRepository>();
+            services.AddScoped<IAuditLogRepository, AuditLogRepository>();
 
             return services;
         }
