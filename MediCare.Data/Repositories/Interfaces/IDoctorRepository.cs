@@ -59,5 +59,13 @@ namespace MediCare.Data.Repositories.Interfaces
             string? city,
             Guid? specializationId,
             CancellationToken cancellationToken = default);
+
+        Task<IReadOnlyList<DoctorAvailability>> GetAvailabilityForDoctorAsync(
+            Guid doctorProfileId,
+            CancellationToken cancellationToken = default);
+
+        Task<IReadOnlyList<DoctorTimeOff>> GetTimeOffForDoctorAsync(
+            Guid doctorProfileId,
+            CancellationToken cancellationToken = default);
     }
 }

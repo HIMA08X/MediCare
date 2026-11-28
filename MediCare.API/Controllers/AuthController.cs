@@ -137,4 +137,62 @@ public sealed class AuthController : ControllerBase
                 new { message = "An unexpected error occurred." })
         };
     }
+    [HttpPost("confirm-email")]
+    [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ConfirmEmail(
+        ConfirmEmailRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _authService.ConfirmEmailAsync(
+            request,
+            cancellationToken);
+
+        if (!result.Succeeded)
+        {
+            return MapFailure(result);
+        }
+
+        return NoContent();
+    }
+
+    [HttpPost("forgot-password")]
+    [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> ForgotPassword(
+        ForgotPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _authService.ForgotPasswordAsync(
+            request,
+            cancellationToken);
+
+        if (!result.Succeeded)
+        {
+            return MapFailure(result);
+        }
+
+        return NoContent();
+    }
+
+    [HttpPost("reset-password")]
+    [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ResetPassword(
+        ResetPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _authService.ResetPasswordAsync(
+            request,
+            cancellationToken);
+
+        if (!result.Succeeded)
+        {
+            return MapFailure(result);
+        }
+
+        return NoContent();
+    }
 }

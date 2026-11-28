@@ -21,4 +21,16 @@ public interface IAuthService
         Guid userId,
         ChangePasswordRequest request,
         CancellationToken cancellationToken = default);
+
+    Task<ServiceResult<bool>> ConfirmEmailAsync(
+        ConfirmEmailRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<ServiceResult<bool>> ForgotPasswordAsync(
+        ForgotPasswordRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<ServiceResult<bool>> ResetPasswordAsync(
+        ResetPasswordRequest request,
+        CancellationToken cancellationToken = default);
 }

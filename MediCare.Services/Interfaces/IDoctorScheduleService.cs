@@ -28,5 +28,13 @@ namespace MediCare.Services.Interfaces
             Guid doctorProfileId,
             DateOnly localDate,
             CancellationToken cancellationToken = default);
+
+        Task<ServiceResult<DoctorScheduleDto>> GetScheduleAsync(
+            Guid doctorUserId,
+            CancellationToken cancellationToken = default);
+
+        Task<ServiceResult<IReadOnlyList<DoctorTimeOffDto>>> GetTimeOffAsync(
+            Guid doctorUserId,
+            CancellationToken cancellationToken = default);
     }
 }
