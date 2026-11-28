@@ -16,17 +16,20 @@ namespace MediCare.Services.Services;
 public sealed class AuthService : IAuthService
 {
     private readonly UserManager<ApplicationUser> _userManager;
+    private readonly IAuthEmailSender _authEmailSender;
     private readonly MediCareDbContext _dbContext;
     private readonly IJwtTokenService _jwtTokenService;
     private readonly JwtOptions _jwtOptions;
 
     public AuthService(
         UserManager<ApplicationUser> userManager,
+        IAuthEmailSender authEmailSender,
         MediCareDbContext dbContext,
         IJwtTokenService jwtTokenService,
         IOptions<JwtOptions> jwtOptions)
     {
         _userManager = userManager;
+        _authEmailSender = authEmailSender;
         _dbContext = dbContext;
         _jwtTokenService = jwtTokenService;
         _jwtOptions = jwtOptions.Value;
@@ -60,7 +63,7 @@ public sealed class AuthService : IAuthService
             CreatedAtUtc = DateTime.UtcNow
         };
 
-        return await ExecuteRegistrationTransactionAsync(
+        var registrationResult = await ExecuteRegistrationTransactionAsync(
             async () =>
             {
                 var createResult = await _userManager.CreateAsync(
@@ -108,6 +111,21 @@ public sealed class AuthService : IAuthService
                         "Patient account was created."));
             },
             cancellationToken);
+        if (!registrationResult.Succeeded)
+        {
+            return registrationResult;
+        }
+
+        var confirmationToken =
+            await _userManager.GenerateEmailConfirmationTokenAsync(user);
+
+        await _authEmailSender.SendConfirmationAsync(
+            user.Email!,
+            user.FullName,
+            confirmationToken,
+            cancellationToken);
+
+        return registrationResult;
     }
 
     public async Task<ServiceResult<RegistrationResponse>> RegisterDoctorAsync(
@@ -177,7 +195,7 @@ public sealed class AuthService : IAuthService
             CreatedAtUtc = DateTime.UtcNow
         };
 
-        return await ExecuteRegistrationTransactionAsync(
+        var registrationResult = await ExecuteRegistrationTransactionAsync(
             async () =>
             {
                 var createResult = await _userManager.CreateAsync(
@@ -239,6 +257,21 @@ public sealed class AuthService : IAuthService
                         "Doctor account was created and is awaiting approval."));
             },
             cancellationToken);
+        if (!registrationResult.Succeeded)
+        {
+            return registrationResult;
+        }
+
+        var confirmationToken =
+            await _userManager.GenerateEmailConfirmationTokenAsync(user);
+
+        await _authEmailSender.SendConfirmationAsync(
+            user.Email!,
+            user.FullName,
+            confirmationToken,
+            cancellationToken);
+
+        return registrationResult;
     }
 
     public async Task<ServiceResult<LoginResponse>> LoginAsync(
@@ -278,8 +311,15 @@ public sealed class AuthService : IAuthService
             await _userManager.AccessFailedAsync(user);
 
             return Failure<LoginResponse>(
-                ServiceError.Forbidden,
+                ServiceError.Unauthorized,
                 "Email or password is incorrect.");
+        }
+
+        if (!user.EmailConfirmed)
+        {
+            return Failure<LoginResponse>(
+                ServiceError.Forbidden,
+                "Confirm your email before signing in.");
         }
 
         await _userManager.ResetAccessFailedCountAsync(user);
@@ -426,6 +466,87 @@ public sealed class AuthService : IAuthService
         }
 
         return false;
+    }
+
+    public async Task<ServiceResult<bool>> ConfirmEmailAsync(
+        ConfirmEmailRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await _userManager.FindByEmailAsync(
+            NormalizeEmail(request.Email));
+
+        if (user is null)
+        {
+            return Failure<bool>(
+                ServiceError.NotFound,
+                "The confirmation link is invalid or expired.");
+        }
+
+        var result = await _userManager.ConfirmEmailAsync(
+            user,
+            request.Token);
+
+        if (!result.Succeeded)
+        {
+            return Failure<bool>(
+                ServiceError.ValidationFailed,
+                "The confirmation link is invalid or expired.");
+        }
+
+        return ServiceResult<bool>.Success(true);
+    }
+
+    public async Task<ServiceResult<bool>> ForgotPasswordAsync(
+        ForgotPasswordRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await _userManager.FindByEmailAsync(
+            NormalizeEmail(request.Email));
+
+
+        if (user is null || !user.IsActive || !user.EmailConfirmed)
+        {
+            return ServiceResult<bool>.Success(true);
+        }
+
+        var token = await _userManager.GeneratePasswordResetTokenAsync(user);
+
+        await _authEmailSender.SendPasswordResetAsync(
+            user.Email!,
+            user.FullName,
+            token,
+            cancellationToken);
+
+        return ServiceResult<bool>.Success(true);
+    }
+
+    public async Task<ServiceResult<bool>> ResetPasswordAsync(
+        ResetPasswordRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await _userManager.FindByEmailAsync(
+            NormalizeEmail(request.Email));
+
+        if (user is null || !user.IsActive)
+        {
+            return Failure<bool>(
+                ServiceError.ValidationFailed,
+                "The reset link is invalid or expired.");
+        }
+
+        var result = await _userManager.ResetPasswordAsync(
+            user,
+            request.Token,
+            request.NewPassword);
+
+        if (!result.Succeeded)
+        {
+            return Failure<bool>(
+                ServiceError.ValidationFailed,
+                FormatIdentityErrors(result));
+        }
+
+        return ServiceResult<bool>.Success(true);
     }
 
     private static string NormalizeEmail(string email) =>

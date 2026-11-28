@@ -228,4 +228,29 @@ public sealed class DoctorRepository : IDoctorRepository
             .ThenBy(doctor => doctor.Id)
             .ToListAsync(cancellationToken);
     }
+
+    public async Task<IReadOnlyList<DoctorAvailability>> GetAvailabilityForDoctorAsync(
+    Guid doctorProfileId,
+    CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.DoctorAvailabilities
+            .AsNoTracking()
+            .Where(item => item.DoctorProfileId == doctorProfileId)
+            .OrderBy(item => item.DayOfWeek)
+            .ThenBy(item => item.StartTime)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<DoctorTimeOff>> GetTimeOffForDoctorAsync(
+        Guid doctorProfileId,
+        CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.DoctorTimeOffs
+            .AsNoTracking()
+            .Where(item =>
+                item.DoctorProfileId == doctorProfileId &&
+                item.EndUtc >= DateTime.UtcNow)
+            .OrderBy(item => item.StartUtc)
+            .ToListAsync(cancellationToken);
+    }
 }

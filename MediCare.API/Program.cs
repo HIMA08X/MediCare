@@ -51,7 +51,8 @@ using MediCare.API.Extensions;
          .AddIdentityCore<ApplicationUser>(options =>
          {
              options.User.RequireUniqueEmail = true;
-     
+             options.SignIn.RequireConfirmedEmail = true;
+
              options.Password.RequiredLength = 10;
              options.Password.RequireDigit = true;
              options.Password.RequireUppercase = true;

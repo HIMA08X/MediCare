@@ -412,5 +412,71 @@ namespace MediCare.Services.Services
 
             return value;
         }
+
+        public async Task<ServiceResult<DoctorScheduleDto>> GetScheduleAsync(
+            Guid doctorUserId,
+            CancellationToken cancellationToken = default)
+        {
+            var doctor = await _unitOfWork.Doctors.GetByUserIdAsync(
+                doctorUserId,
+                cancellationToken);
+
+            if (doctor is null)
+            {
+                return ServiceResult<DoctorScheduleDto>.Failure(
+                    ServiceError.NotFound,
+                    "Doctor profile was not found.");
+            }
+
+            var availability =
+                await _unitOfWork.Doctors.GetAvailabilityForDoctorAsync(
+                    doctor.Id,
+                    cancellationToken);
+
+            var items = availability
+                .Select(item => new DoctorAvailabilityRequest(
+                    item.DayOfWeek,
+                    item.StartTime,
+                    item.EndTime,
+                    item.BreakStart,
+                    item.BreakEnd,
+                    item.IsActive))
+                .ToArray();
+
+            return ServiceResult<DoctorScheduleDto>.Success(
+                new DoctorScheduleDto(doctor.SlotMinutes, items));
+        }
+
+        public async Task<ServiceResult<IReadOnlyList<DoctorTimeOffDto>>> GetTimeOffAsync(
+            Guid doctorUserId,
+            CancellationToken cancellationToken = default)
+        {
+            var doctor = await _unitOfWork.Doctors.GetByUserIdAsync(
+                doctorUserId,
+                cancellationToken);
+
+            if (doctor is null)
+            {
+                return ServiceResult<IReadOnlyList<DoctorTimeOffDto>>.Failure(
+                    ServiceError.NotFound,
+                    "Doctor profile was not found.");
+            }
+
+            var timeOffEntries =
+                await _unitOfWork.Doctors.GetTimeOffForDoctorAsync(
+                    doctor.Id,
+                    cancellationToken);
+
+            var items = timeOffEntries
+                .Select(item => new DoctorTimeOffDto(
+                    item.Id,
+                    item.StartUtc,
+                    item.EndUtc,
+                    item.Reason))
+                .ToArray();
+
+            return ServiceResult<IReadOnlyList<DoctorTimeOffDto>>.Success(items);
+        }
+
     }
 }
