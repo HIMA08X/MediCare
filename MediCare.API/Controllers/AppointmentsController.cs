@@ -188,6 +188,70 @@ public sealed class AppointmentsController : ControllerBase
         return NoContent();
     }
 
+    [HttpPost("{appointmentId:guid}/cancel/doctor")]
+    [Authorize(Policy = "ApprovedDoctor")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> CancelByDoctor(
+        Guid appointmentId,
+        [FromBody] StaffCancelAppointmentRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var doctorUserId))
+        {
+            return Unauthorized();
+        }
+
+        var result = await _appointmentService.CancelByDoctorAsync(
+            doctorUserId,
+            appointmentId,
+            request.Reason,
+            cancellationToken);
+
+        if (!result.Succeeded)
+        {
+            return MapFailure(result.Error, result.Message);
+        }
+
+        return NoContent();
+    }
+
+    [HttpPost("{appointmentId:guid}/cancel/admin")]
+    [Authorize(Policy = "AdminOnly")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> CancelByAdmin(
+        Guid appointmentId,
+        [FromBody] StaffCancelAppointmentRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var adminUserId))
+        {
+            return Unauthorized();
+        }
+
+        var result = await _appointmentService.CancelByAdminAsync(
+            adminUserId,
+            appointmentId,
+            request.Reason,
+            cancellationToken);
+
+        if (!result.Succeeded)
+        {
+            return MapFailure(result.Error, result.Message);
+        }
+
+        return NoContent();
+    }
+
     [HttpPost("{appointmentId:guid}/reschedule")]
     [Authorize(Policy = "PatientOnly")]
     [ProducesResponseType(StatusCodes.Status200OK)]
