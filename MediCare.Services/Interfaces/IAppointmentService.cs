@@ -31,6 +31,18 @@ namespace MediCare.Services.Interfaces
             string reason,
             CancellationToken cancellationToken = default);
 
+        Task<ServiceResult<Guid>> CancelByDoctorAsync(
+            Guid doctorUserId,
+            Guid appointmentId,
+            string reason,
+            CancellationToken cancellationToken = default);
+
+        Task<ServiceResult<Guid>> CancelByAdminAsync(
+            Guid adminUserId,
+            Guid appointmentId,
+            string reason,
+            CancellationToken cancellationToken = default);
+
         Task<ServiceResult<Guid>> RescheduleByPatientAsync(
             Guid patientUserId,
             Guid appointmentId,

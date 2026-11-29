@@ -383,6 +383,145 @@ public sealed class AppointmentService : IAppointmentService
         }
     }
 
+    public Task<ServiceResult<Guid>> CancelByDoctorAsync(
+        Guid doctorUserId,
+        Guid appointmentId,
+        string reason,
+        CancellationToken cancellationToken = default)
+    {
+        return CancelByStaffAsync(
+            doctorUserId,
+            appointmentId,
+            reason,
+            isAdmin: false,
+            cancellationToken);
+    }
+
+    public Task<ServiceResult<Guid>> CancelByAdminAsync(
+        Guid adminUserId,
+        Guid appointmentId,
+        string reason,
+        CancellationToken cancellationToken = default)
+    {
+        return CancelByStaffAsync(
+            adminUserId,
+            appointmentId,
+            reason,
+            isAdmin: true,
+            cancellationToken);
+    }
+
+    private async Task<ServiceResult<Guid>> CancelByStaffAsync(
+        Guid actorUserId,
+        Guid appointmentId,
+        string reason,
+        bool isAdmin,
+        CancellationToken cancellationToken)
+    {
+        if (actorUserId == Guid.Empty || appointmentId == Guid.Empty)
+        {
+            return ServiceResult<Guid>.Failure(
+                ServiceError.ValidationFailed,
+                "A valid user and appointment are required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < 3)
+        {
+            return ServiceResult<Guid>.Failure(
+                ServiceError.ValidationFailed,
+                "A cancellation reason of at least 3 characters is required.");
+        }
+
+        var doctor = isAdmin
+            ? null
+            : await _unitOfWork.Doctors.GetByUserIdAsync(
+                actorUserId,
+                cancellationToken);
+
+        if (!isAdmin && doctor is null)
+        {
+            return ServiceResult<Guid>.Failure(
+                ServiceError.Forbidden,
+                "Doctor profile was not found.");
+        }
+
+        try
+        {
+            return await _unitOfWork.ExecuteInTransactionAsync(
+                async token =>
+                {
+                    var appointment =
+                        await _unitOfWork.Appointments.GetByIdAsync(
+                            appointmentId,
+                            token);
+
+                    if (appointment is null)
+                    {
+                        return ServiceResult<Guid>.Failure(
+                            ServiceError.NotFound,
+                            "Appointment was not found.");
+                    }
+
+                    if (!isAdmin &&
+                        appointment.DoctorProfileId != doctor!.Id)
+                    {
+                        return ServiceResult<Guid>.Failure(
+                            ServiceError.Forbidden,
+                            "This appointment does not belong to this doctor.");
+                    }
+
+                    if (appointment.Status != AppointmentStatus.Pending &&
+                        appointment.Status != AppointmentStatus.Confirmed)
+                    {
+                        return ServiceResult<Guid>.Failure(
+                            ServiceError.Conflict,
+                            "Only pending or confirmed appointments can be cancelled.");
+                    }
+
+                    appointment.Status = AppointmentStatus.Cancelled;
+                    appointment.DecisionReason = reason.Trim();
+
+                    await _unitOfWork.AuditLogs.AddAsync(
+                        new AuditLog
+                        {
+                            ActorUserId = actorUserId,
+                            Action = isAdmin
+                                ? "AppointmentCancelledByAdmin"
+                                : "AppointmentCancelledByDoctor",
+                            EntityType = "Appointment",
+                            EntityId = appointment.Id.ToString(),
+                            PatientProfileId = appointment.PatientProfileId,
+                            OccurredAtUtc = DateTime.UtcNow
+                        },
+                        token);
+
+                    await QueueInAppNotificationAsync(
+                        appointment.Patient.UserId,
+                        appointment.Id,
+                        "AppointmentCancelled",
+                        $"appointment:{appointment.Id}:cancelled:patient:staff",
+                        token);
+
+                    if (isAdmin)
+                    {
+                        await QueueInAppNotificationAsync(
+                            appointment.Doctor.UserId,
+                            appointment.Id,
+                            "AppointmentCancelled",
+                            $"appointment:{appointment.Id}:cancelled:doctor:admin",
+                            token);
+                    }
+
+                    return ServiceResult<Guid>.Success(appointment.Id);
+                },
+                cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return CreateAppointmentConflict();
+        }
+    }
+
     public async Task<ServiceResult<Guid>> RescheduleByPatientAsync(
         Guid patientUserId,
         Guid appointmentId,

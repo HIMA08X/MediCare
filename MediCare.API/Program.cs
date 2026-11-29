@@ -11,8 +11,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using MediCare.API.Extensions;
+using MediCare.API.Options;
+using MediCare.API.Services;
+using MediCare.Services.Interfaces;
 
-     var builder = WebApplication.CreateBuilder(args);
+var builder = WebApplication.CreateBuilder(args);
      
      builder.Services.AddControllers();
      
@@ -20,7 +23,22 @@ using MediCare.API.Extensions;
      builder.Services.Configure<JwtOptions>(
                  builder.Configuration.GetSection(JwtOptions.SectionName));
      builder.Services.AddApplicationServices();
+
+     builder.Services.Configure<FrontendOptions>(
+     builder.Configuration.GetSection(FrontendOptions.SectionName));
      
+     if (builder.Environment.IsDevelopment())
+     {
+         builder.Services.AddScoped<
+             IAuthEmailSender,
+             DevelopmentAuthEmailSender>();
+     }
+     else
+     {
+         throw new InvalidOperationException(
+             "A production IAuthEmailSender implementation must be registered.");
+     }
+
      var jwtOptions = builder.Configuration
          .GetSection(JwtOptions.SectionName)
          .Get<JwtOptions>()
