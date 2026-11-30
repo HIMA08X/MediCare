@@ -157,6 +157,29 @@ public sealed class AuthController : ControllerBase
         return NoContent();
     }
 
+    [HttpPost("resend-confirmation")]
+    [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ResendConfirmationEmail(
+         ResendConfirmationRequest request,
+         CancellationToken cancellationToken)
+    {
+        var result = await _authService.ResendConfirmationEmailAsync(
+            request,
+            cancellationToken);
+
+        if (!result.Succeeded)
+        {
+            return MapFailure(result);
+        }
+
+        return Ok(new
+        {
+            message = "If the account exists and is not confirmed, a confirmation email has been sent."
+        });
+    }
+
     [HttpPost("forgot-password")]
     [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

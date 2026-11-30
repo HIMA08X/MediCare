@@ -25,6 +25,9 @@ public interface IAuthService
     Task<ServiceResult<bool>> ConfirmEmailAsync(
         ConfirmEmailRequest request,
         CancellationToken cancellationToken = default);
+    Task<ServiceResult<bool>> ResendConfirmationEmailAsync(
+        ResendConfirmationRequest request,
+        CancellationToken cancellationToken = default);
 
     Task<ServiceResult<bool>> ForgotPasswordAsync(
         ForgotPasswordRequest request,

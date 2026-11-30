@@ -2,12 +2,14 @@
 using MediCare.Services.DTOs;
 using MediCare.Services.DTOs.Doctors;
 using MediCare.Services.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace MediCare.API.Controllers;
 
 [ApiController]
 [Route("api/doctors")]
+[Authorize]
 public sealed class DoctorsController : ControllerBase
 {
     private readonly IDoctorDirectoryService _directoryService;
