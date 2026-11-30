@@ -1,11 +1,13 @@
 ﻿using MediCare.Services.DTOs.Doctors;
 using MediCare.Services.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace MediCare.API.Controllers;
 
 [ApiController]
 [Route("api/specializations")]
+[Authorize]
 public sealed class SpecializationsController : ControllerBase
 {
     private readonly IDoctorDirectoryService _directoryService;

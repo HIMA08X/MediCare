@@ -496,6 +496,29 @@ public sealed class AuthService : IAuthService
         return ServiceResult<bool>.Success(true);
     }
 
+    public async Task<ServiceResult<bool>> ResendConfirmationEmailAsync(
+         ResendConfirmationRequest request,
+         CancellationToken cancellationToken = default)
+    {
+        var user = await _userManager.FindByEmailAsync(
+            NormalizeEmail(request.Email));
+
+        if (user is null || !user.IsActive || user.EmailConfirmed)
+        {
+            return ServiceResult<bool>.Success(true);
+        }
+
+        var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
+
+        await _authEmailSender.SendConfirmationAsync(
+            user.Email!,
+            user.FullName,
+            token,
+            cancellationToken);
+
+        return ServiceResult<bool>.Success(true);
+    }
+
     public async Task<ServiceResult<bool>> ForgotPasswordAsync(
         ForgotPasswordRequest request,
         CancellationToken cancellationToken = default)

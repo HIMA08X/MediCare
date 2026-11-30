@@ -11,7 +11,12 @@ public sealed class ConfirmEmailRequest
     [Required]
     public string Token { get; init; } = string.Empty;
 }
-
+public sealed class ResendConfirmationRequest
+{
+    [Required]
+    [EmailAddress]
+    public string Email { get; init; } = string.Empty;
+}
 public sealed class ForgotPasswordRequest
 {
     [Required]

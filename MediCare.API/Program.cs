@@ -1,19 +1,20 @@
-using System.Security.Claims;
-using System.Text;
+using MediCare.API.Extensions;
+using MediCare.API.Options;
+using MediCare.API.Services;
 using MediCare.Data;
 using MediCare.Data.Entities;
 using MediCare.Data.Persistence;
 using MediCare.Services;
+using MediCare.Services.Interfaces;
 using MediCare.Services.Options;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
-using MediCare.API.Extensions;
-using MediCare.API.Options;
-using MediCare.API.Services;
-using MediCare.Services.Interfaces;
+using System.Security.Claims;
+using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
      
@@ -26,20 +27,32 @@ var builder = WebApplication.CreateBuilder(args);
 
      builder.Services.Configure<FrontendOptions>(
      builder.Configuration.GetSection(FrontendOptions.SectionName));
-     
-     if (builder.Environment.IsDevelopment())
-     {
-         builder.Services.AddScoped<
-             IAuthEmailSender,
-             DevelopmentAuthEmailSender>();
-     }
-     else
-     {
-         throw new InvalidOperationException(
-             "A production IAuthEmailSender implementation must be registered.");
-     }
 
-     var jwtOptions = builder.Configuration
+     builder.Services
+            .AddOptions<SmtpOptions>()
+            .Bind(builder.Configuration.GetSection(SmtpOptions.SectionName))
+            .Validate(
+               options => !string.IsNullOrWhiteSpace(options.Host),
+               "SMTP host is required.")
+            .Validate(
+               options => options.Port == 587,
+               "SMTP port must be 587 when using STARTTLS.")
+            .Validate(
+               options => !string.IsNullOrWhiteSpace(options.Username),
+               "SMTP username is required.")
+            .Validate(
+               options => !string.IsNullOrWhiteSpace(options.Password),
+               "SMTP app password is required.")
+            .Validate(
+               options => !string.IsNullOrWhiteSpace(options.FromEmail),
+               "SMTP sender email is required.")
+            .ValidateOnStart();
+     
+     builder.Services.AddScoped<
+         IAuthEmailSender,
+         SmtpAuthEmailSender>();
+
+var jwtOptions = builder.Configuration
          .GetSection(JwtOptions.SectionName)
          .Get<JwtOptions>()
          ?? throw new InvalidOperationException(
@@ -135,6 +148,10 @@ var builder = WebApplication.CreateBuilder(args);
      
          options.AddPolicy("AdminOnly", policy =>
              policy.RequireRole(MediCareRoles.Admin));
+
+         options.FallbackPolicy = new AuthorizationPolicyBuilder()
+                .RequireAuthenticatedUser()
+                .Build();
      });
      
      var reactOrigins = builder.Configuration

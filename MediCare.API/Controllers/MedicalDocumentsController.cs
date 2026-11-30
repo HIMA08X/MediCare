@@ -22,6 +22,7 @@ public sealed class MedicalDocumentsController : ControllerBase
 
     [HttpPost]
     [RequestSizeLimit(12 * 1024 * 1024)]
+    [Authorize(Policy = "ApprovedDoctor")]
     [Consumes("multipart/form-data")]
     [ProducesResponseType(typeof(MedicalDocumentDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -69,6 +70,7 @@ public sealed class MedicalDocumentsController : ControllerBase
     }
 
     [HttpGet("patients/{patientProfileId:guid}")]
+    [Authorize(Policy = "PatientOnly")]
     [ProducesResponseType(typeof(IReadOnlyList<MedicalDocumentDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetPatientDocuments(
