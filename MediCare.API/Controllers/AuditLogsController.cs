@@ -46,21 +46,4 @@ public sealed class AuditLogsController : ControllerBase
 
         return Ok(result.Data);
     }
-
-    private IActionResult MapFailure<T>(ServiceResult<T> result)
-    {
-        var response = new { message = result.Message };
-
-        return result.Error switch
-        {
-            ServiceError.ValidationFailed => BadRequest(response),
-            ServiceError.Conflict => Conflict(response),
-            ServiceError.NotFound => NotFound(response),
-            ServiceError.Unauthorized => Unauthorized(response),
-            ServiceError.Forbidden => Forbid(),
-            _ => StatusCode(
-                StatusCodes.Status500InternalServerError,
-                new { message = "An unexpected error occurred." })
-        };
-    }
 }

@@ -162,34 +162,6 @@ public sealed class MedicalDocumentsController : ControllerBase
         return NoContent();
     }
 
-    private bool TryGetUserId(out Guid userId)
-    {
-        var userIdValue = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        return Guid.TryParse(userIdValue, out userId);
-    }
-
-    private string? GetClientIpAddress()
-    {
-        return HttpContext.Connection.RemoteIpAddress?.ToString();
-    }
-
-    private IActionResult MapFailure<T>(ServiceResult<T> result)
-    {
-        var response = new { message = result.Message };
-
-        return result.Error switch
-        {
-            ServiceError.ValidationFailed => BadRequest(response),
-            ServiceError.Conflict => Conflict(response),
-            ServiceError.NotFound => NotFound(response),
-            ServiceError.Unauthorized => Unauthorized(response),
-            ServiceError.Forbidden => Forbid(),
-            _ => StatusCode(
-                StatusCodes.Status500InternalServerError,
-                new { message = "An unexpected error occurred." })
-        };
-    }
-
     public sealed class UploadMedicalDocumentForm
     {
         public Guid PatientProfileId { get; set; }
