@@ -272,13 +272,6 @@ public sealed class MedicalRecordService : IMedicalRecordService
                         doctor.Id,
                         record.PatientProfileId,
                         cancellationToken);
-
-                if (!hasRelationship)
-                {
-                    return ServiceResult<MedicalRecordDetailsDto>.Failure(
-                        ServiceError.Forbidden,
-                        "You do not have an active care relationship with this patient.");
-                }
             }
         }
         else if (!string.Equals(actorRole, "Admin", StringComparison.OrdinalIgnoreCase))

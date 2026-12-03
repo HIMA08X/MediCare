@@ -99,31 +99,6 @@ public sealed class DoctorScheduleController : ControllerBase
         return NoContent();
     }
 
-    private bool TryGetUserId(out Guid userId)
-    {
-        var userIdValue = User.FindFirstValue(ClaimTypes.NameIdentifier)
-                          ?? User.FindFirstValue("sub");
-
-        return Guid.TryParse(userIdValue, out userId);
-    }
-
-    private IActionResult MapFailure(ServiceError error, string? message)
-    {
-        var response = new { message };
-
-        return error switch
-        {
-            ServiceError.ValidationFailed => BadRequest(response),
-            ServiceError.NotFound => NotFound(response),
-            ServiceError.Forbidden => Forbid(),
-            ServiceError.Unauthorized => Unauthorized(response),
-            ServiceError.Conflict => Conflict(response),
-            _ => StatusCode(
-                StatusCodes.Status500InternalServerError,
-                new { message = "An unexpected error occurred." })
-        };
-    }
-
     [HttpGet("schedule")]
     [ProducesResponseType(typeof(DoctorScheduleDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

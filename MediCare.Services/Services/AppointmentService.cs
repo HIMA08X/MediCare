@@ -87,8 +87,6 @@ public sealed class AppointmentService : IAppointmentService
                         doctor.Id,
                         token);
 
-                    // نعيد التحقق بعد القفل حتى لا نعتمد على دوام
-                    // أو إجازة تغيرت أثناء انتظار الطلب.
                     var lockedValidation = await ValidateBookingSlotAsync(
                         doctor,
                         request.StartUtc,
@@ -633,7 +631,6 @@ public sealed class AppointmentService : IAppointmentService
                             $"Rescheduling must happen more than {policy.CancelCutoffHours} hours before the appointment.");
                     }
 
-                    // نعيد التحقق بعد قفل الطبيب.
                     var lockedValidation = await ValidateBookingSlotAsync(
                         doctor,
                         request.StartUtc,
