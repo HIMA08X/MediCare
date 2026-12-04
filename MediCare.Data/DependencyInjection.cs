@@ -38,6 +38,9 @@ namespace MediCare.Data
             services.AddScoped<IMedicalDocumentRepository, MedicalDocumentRepository>();
             services.AddScoped<IDoctorCertificateRepository, DoctorCertificateRepository>();
             services.AddScoped<IAuditLogRepository, AuditLogRepository>();
+            services.AddScoped<IAppointmentQueryRepository, AppointmentQueryRepository>();
+            services.AddScoped<IDoctorManagementRepository, DoctorManagementRepository>();
+            services.AddScoped<INotificationPreferenceRepository, NotificationPreferenceRepository>();
             services.AddScoped<IPatientManagementRepository, PatientManagementRepository>();
             services.AddScoped<IAdminManagementRepository, AdminManagementRepository>();
             services.AddScoped<IReportRepository, ReportRepository>();

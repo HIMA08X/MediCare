@@ -1,12 +1,9 @@
 ﻿using MediCare.Data.Entities;
+using MediCare.Data.Enums;
 using MediCare.Data.Persistence;
 using MediCare.Data.Repositories.Interfaces;
 using Microsoft.EntityFrameworkCore;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+
 
 namespace MediCare.Data.Repositories
 {
@@ -97,9 +94,23 @@ namespace MediCare.Data.Repositories
         }
 
         public async Task AddNotificationAsync(
-            Notification notification,
-            CancellationToken cancellationToken = default)
+     Notification notification,
+     CancellationToken cancellationToken = default)
         {
+            if (notification.Channel == NotificationChannel.InApp &&
+                !notification.Type.StartsWith("Doctor", StringComparison.Ordinal))
+            {
+                var inAppEnabled = await _dbContext.NotificationPreferences
+                    .Where(p => p.UserId == notification.UserId)
+                    .Select(p => (bool?)p.InAppEnabled)
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                if (inAppEnabled == false)
+                {
+                    return;  
+                }
+            }
+
             await _dbContext.Notifications.AddAsync(
                 notification,
                 cancellationToken);
