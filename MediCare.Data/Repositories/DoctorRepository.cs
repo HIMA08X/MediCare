@@ -253,4 +253,17 @@ public sealed class DoctorRepository : IDoctorRepository
             .OrderBy(item => item.StartUtc)
             .ToListAsync(cancellationToken);
     }
+
+    public async Task<IReadOnlyList<TimeRangeUtc>> GetTimeOffRangesAsync(
+        Guid doctorProfileId, DateTime fromUtc, DateTime toUtc,
+        CancellationToken cancellationToken = default)
+    {
+        var rows = await _dbContext.DoctorTimeOffs.AsNoTracking()
+            .Where(x => x.DoctorProfileId == doctorProfileId &&
+                        x.StartUtc < toUtc && x.EndUtc > fromUtc)
+            .Select(x => new { x.StartUtc, x.EndUtc })
+            .ToListAsync(cancellationToken);
+
+        return rows.Select(r => new TimeRangeUtc(r.StartUtc, r.EndUtc)).ToList();
+    }
 }

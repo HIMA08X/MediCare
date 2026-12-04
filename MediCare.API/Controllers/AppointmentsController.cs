@@ -9,7 +9,7 @@ namespace MediCare.API.Controllers;
 
 [ApiController]
 [Route("api/appointments")]
-public sealed class AppointmentsController : ControllerBase
+public sealed class AppointmentsController : ApiControllerBase
 {
     private readonly IAppointmentService _appointmentService;
 

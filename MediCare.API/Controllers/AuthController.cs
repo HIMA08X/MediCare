@@ -5,12 +5,14 @@ using MediCare.Services.DTOs.Auth;
 using MediCare.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace MediCare.API.Controllers;
 
 [ApiController]
 [Route("api/auth")]
-public sealed class AuthController : ControllerBase
+[EnableRateLimiting("auth")]
+public sealed class AuthController : ApiControllerBase
 {
     private readonly IAuthService _authService;
 
@@ -120,6 +122,7 @@ public sealed class AuthController : ControllerBase
 
         return NoContent();
     }
+
     [HttpPost("confirm-email")]
     [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

@@ -67,5 +67,9 @@ namespace MediCare.Data.Repositories.Interfaces
         Task<IReadOnlyList<DoctorTimeOff>> GetTimeOffForDoctorAsync(
             Guid doctorProfileId,
             CancellationToken cancellationToken = default);
+
+        Task<IReadOnlyList<TimeRangeUtc>> GetTimeOffRangesAsync(
+            Guid doctorProfileId, DateTime fromUtc, DateTime toUtc,
+            CancellationToken cancellationToken = default);
     }
 }

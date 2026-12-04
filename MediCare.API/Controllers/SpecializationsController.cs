@@ -7,7 +7,7 @@ namespace MediCare.API.Controllers;
 
 [ApiController]
 [Route("api/specializations")]
-[Authorize]
+[AllowAnonymous]
 public sealed class SpecializationsController : ControllerBase
 {
     private readonly IDoctorDirectoryService _directoryService;

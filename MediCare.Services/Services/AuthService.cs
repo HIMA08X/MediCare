@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Logging;
 using System.Data;
 
 namespace MediCare.Services.Services;
@@ -18,6 +19,7 @@ public sealed class AuthService : IAuthService
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IAuthEmailSender _authEmailSender;
     private readonly MediCareDbContext _dbContext;
+    private readonly ILogger<AuthService> _logger;
     private readonly IJwtTokenService _jwtTokenService;
     private readonly JwtOptions _jwtOptions;
 
@@ -25,12 +27,14 @@ public sealed class AuthService : IAuthService
         UserManager<ApplicationUser> userManager,
         IAuthEmailSender authEmailSender,
         MediCareDbContext dbContext,
+        ILogger<AuthService> logger,
         IJwtTokenService jwtTokenService,
         IOptions<JwtOptions> jwtOptions)
     {
         _userManager = userManager;
         _authEmailSender = authEmailSender;
         _dbContext = dbContext;
+        _logger = logger;
         _jwtTokenService = jwtTokenService;
         _jwtOptions = jwtOptions.Value;
     }
@@ -116,16 +120,25 @@ public sealed class AuthService : IAuthService
             return registrationResult;
         }
 
-        var confirmationToken =
-            await _userManager.GenerateEmailConfirmationTokenAsync(user);
-
-        await _authEmailSender.SendConfirmationAsync(
-            user.Email!,
-            user.FullName,
-            confirmationToken,
-            cancellationToken);
+        await TrySendConfirmationAsync(user, cancellationToken);
 
         return registrationResult;
+    }
+
+    private static bool IsUniqueViolation(Exception exception)
+    {
+        while (exception is not null)
+        {
+            if (exception is SqlException sqlException &&
+                sqlException.Number is 2601 or 2627)
+            {
+                return true;
+            }
+
+            exception = exception.InnerException!;
+        }
+
+        return false;
     }
 
     public async Task<ServiceResult<RegistrationResponse>> RegisterDoctorAsync(
@@ -262,14 +275,7 @@ public sealed class AuthService : IAuthService
             return registrationResult;
         }
 
-        var confirmationToken =
-            await _userManager.GenerateEmailConfirmationTokenAsync(user);
-
-        await _authEmailSender.SendConfirmationAsync(
-            user.Email!,
-            user.FullName,
-            confirmationToken,
-            cancellationToken);
+        await TrySendConfirmationAsync(user, cancellationToken);
 
         return registrationResult;
     }
@@ -286,13 +292,6 @@ public sealed class AuthService : IAuthService
             return Failure<LoginResponse>(
                 ServiceError.Unauthorized,
                 "Email or password is incorrect.");
-        }
-
-        if (!user.IsActive)
-        {
-            return Failure<LoginResponse>(
-                ServiceError.Forbidden,
-                "This account is inactive.");
         }
 
         if (await _userManager.IsLockedOutAsync(user))
@@ -314,6 +313,14 @@ public sealed class AuthService : IAuthService
                 ServiceError.Unauthorized,
                 "Email or password is incorrect.");
         }
+
+        if (!user.IsActive)
+        {
+            return Failure<LoginResponse>(
+                ServiceError.Forbidden,
+                "This account is inactive.");
+        }
+
 
         if (!user.EmailConfirmed)
         {
@@ -452,25 +459,9 @@ public sealed class AuthService : IAuthService
         }
     }
 
-    private static bool IsUniqueViolation(Exception exception)
-    {
-        while (exception is not null)
-        {
-            if (exception is SqlException sqlException &&
-                sqlException.Number is 2601 or 2627)
-            {
-                return true;
-            }
-
-            exception = exception.InnerException!;
-        }
-
-        return false;
-    }
-
     public async Task<ServiceResult<bool>> ConfirmEmailAsync(
-        ConfirmEmailRequest request,
-        CancellationToken cancellationToken = default)
+     ConfirmEmailRequest request,
+     CancellationToken cancellationToken = default)
     {
         var user = await _userManager.FindByEmailAsync(
             NormalizeEmail(request.Email));
@@ -482,9 +473,16 @@ public sealed class AuthService : IAuthService
                 "The confirmation link is invalid or expired.");
         }
 
+        if (!TryDecodeToken(request.Token, out var decodedToken))
+        {
+            return Failure<bool>(
+                ServiceError.ValidationFailed,
+                "The confirmation link is invalid or expired.");
+        }
+
         var result = await _userManager.ConfirmEmailAsync(
             user,
-            request.Token);
+            decodedToken);
 
         if (!result.Succeeded)
         {
@@ -508,13 +506,7 @@ public sealed class AuthService : IAuthService
             return ServiceResult<bool>.Success(true);
         }
 
-        var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
-
-        await _authEmailSender.SendConfirmationAsync(
-            user.Email!,
-            user.FullName,
-            token,
-            cancellationToken);
+        await TrySendConfirmationAsync(user, cancellationToken);
 
         return ServiceResult<bool>.Success(true);
     }
@@ -544,8 +536,8 @@ public sealed class AuthService : IAuthService
     }
 
     public async Task<ServiceResult<bool>> ResetPasswordAsync(
-        ResetPasswordRequest request,
-        CancellationToken cancellationToken = default)
+     ResetPasswordRequest request,
+     CancellationToken cancellationToken = default)
     {
         var user = await _userManager.FindByEmailAsync(
             NormalizeEmail(request.Email));
@@ -557,9 +549,16 @@ public sealed class AuthService : IAuthService
                 "The reset link is invalid or expired.");
         }
 
+        if (!TryDecodeToken(request.Token, out var decodedToken))
+        {
+            return Failure<bool>(
+                ServiceError.ValidationFailed,
+                "The reset link is invalid or expired.");
+        }
+
         var result = await _userManager.ResetPasswordAsync(
             user,
-            request.Token,
+            decodedToken,
             request.NewPassword);
 
         if (!result.Succeeded)
@@ -570,6 +569,46 @@ public sealed class AuthService : IAuthService
         }
 
         return ServiceResult<bool>.Success(true);
+    }
+
+    private static bool TryDecodeToken(string input, out string token)
+    {
+        try
+        {
+            var s = input.Replace('-', '+').Replace('_', '/');
+            s = s.PadRight(s.Length + (4 - s.Length % 4) % 4, '=');
+            token = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(s));
+            return true;
+        }
+        catch (FormatException)
+        {
+            token = string.Empty;
+            return false;
+        }
+    }
+
+    private async Task TrySendConfirmationAsync(
+    ApplicationUser user,
+    CancellationToken cancellationToken)
+    {
+        try
+        {
+            var token = await _userManager
+                .GenerateEmailConfirmationTokenAsync(user);
+
+            await _authEmailSender.SendConfirmationAsync(
+                user.Email!,
+                user.FullName,
+                token,
+                cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(
+                ex,
+                "Failed to send confirmation email to user {UserId}",
+                user.Id);
+        }
     }
 
     private static string NormalizeEmail(string email) =>

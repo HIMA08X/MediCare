@@ -1,14 +1,28 @@
-﻿namespace MediCare.Services.DTOs.MedicalRecords;
+﻿using System.ComponentModel.DataAnnotations;
+
+namespace MediCare.Services.DTOs.MedicalRecords;
 
 public sealed record CreateMedicalRecordRequest(
     Guid AppointmentId,
+    [Required]
+    [StringLength(4000)]
     string Symptoms,
+    [Required] 
+    [StringLength(4000)]
     string Diagnosis,
+    [Required]
+    [StringLength(8000)]
     string TreatmentNotes);
 
 public sealed record UpdateMedicalRecordRequest(
+    [Required]
+    [StringLength(4000)]
     string Symptoms,
+    [Required]
+    [StringLength(4000)]
     string Diagnosis,
+    [Required]
+    [StringLength(8000)]
     string TreatmentNotes);
 
 public sealed record MedicalRecordRevisionDto(

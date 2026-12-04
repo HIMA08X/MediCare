@@ -37,6 +37,7 @@ namespace MediCare.Data
             services.AddScoped<IPrescriptionRepository, PrescriptionRepository>();
             services.AddScoped<IMedicalDocumentRepository, MedicalDocumentRepository>();
             services.AddScoped<IAuditLogRepository, AuditLogRepository>();
+            services.AddScoped<IAdminRepository, AdminRepository>();
 
             return services;
         }

@@ -15,10 +15,28 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using System.Security.Claims;
 using System.Text;
+using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
      
      builder.Services.AddControllers();
+
+     builder.Services.AddRateLimiter(options =>
+     {
+         options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+     
+         options.AddPolicy("auth", httpContext =>
+             RateLimitPartition.GetFixedWindowLimiter(
+                 partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                 factory: _ => new FixedWindowRateLimiterOptions
+                 {
+                     PermitLimit = 20,
+                     Window = TimeSpan.FromMinutes(1),
+                     QueueLimit = 0
+                 }));
+     });
+
+     builder.Services.AddProblemDetails();
      
      builder.Services.AddDataServices(builder.Configuration);
      builder.Services.Configure<JwtOptions>(
@@ -131,6 +149,44 @@ var jwtOptions = builder.Configuration
                      NameClaimType = ClaimTypes.Name,
                      RoleClaimType = ClaimTypes.Role
                  };
+             options.Events = new JwtBearerEvents
+             {
+                 OnTokenValidated = async ctx =>
+                 {
+                     var db = ctx.HttpContext.RequestServices.GetRequiredService<MediCareDbContext>();
+                     var idValue = ctx.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+
+                     if (!Guid.TryParse(idValue, out var userId))
+                     {
+                         ctx.Fail("Invalid token.");
+                         return;
+                     }
+
+                     var isActive = await db.Users.AsNoTracking()
+                         .Where(u => u.Id == userId).Select(u => u.IsActive).FirstOrDefaultAsync();
+
+                     if (!isActive)
+                     {
+                         ctx.Fail("Account is inactive.");
+                         return;
+                     }
+
+                     if (ctx.Principal!.IsInRole(MediCareRoles.Doctor))
+                     {
+                         var approved = await db.DoctorProfiles.AsNoTracking().AnyAsync(d =>
+                             d.UserId == userId &&
+                             d.ApprovalStatus == MediCare.Data.Enums.DoctorApprovalStatus.Approved &&
+                             d.IsListed);
+
+                         var identity = (ClaimsIdentity)ctx.Principal.Identity!;
+                         foreach (var c in identity.FindAll("doctor_approved").ToList())
+                             identity.RemoveClaim(c);
+
+                         if (approved)
+                             identity.AddClaim(new Claim("doctor_approved", "true"));
+                     }
+                 }
+             };
          });
      
      builder.Services.AddAuthorization(options =>
@@ -145,7 +201,13 @@ var jwtOptions = builder.Configuration
              policy
                  .RequireRole(MediCareRoles.Doctor)
                  .RequireClaim("doctor_approved", "true"));
-     
+
+         options.AddPolicy("PatientOrApprovedDoctor", policy =>
+            policy.RequireAssertion(context =>
+                context.User.IsInRole(MediCareRoles.Patient) ||
+                (context.User.IsInRole(MediCareRoles.Doctor) &&
+                 context.User.HasClaim("doctor_approved", "true"))));
+
          options.AddPolicy("AdminOnly", policy =>
              policy.RequireRole(MediCareRoles.Admin));
 
@@ -219,7 +281,11 @@ var jwtOptions = builder.Configuration
      var app = builder.Build();
 
      await app.SeedInitialAdminAsync();
-
+     if (!app.Environment.IsDevelopment())
+     {
+         app.UseExceptionHandler();
+     }
+     
      if (app.Environment.IsDevelopment())
      {
          app.UseSwagger();
@@ -229,6 +295,7 @@ var jwtOptions = builder.Configuration
      app.UseHttpsRedirection();
      
      app.UseCors("ReactApp");
+     app.UseRateLimiter();  
      
      app.UseAuthentication();
      app.UseAuthorization();

@@ -10,7 +10,7 @@ namespace MediCare.API.Controllers;
 [ApiController]
 [Route("api/audit-logs")]
 [Authorize(Policy = "AdminOnly")]
-public sealed class AuditLogsController : ControllerBase
+public sealed class AuditLogsController : ApiControllerBase
 {
     private readonly IAuditLogService _auditLogService;
 

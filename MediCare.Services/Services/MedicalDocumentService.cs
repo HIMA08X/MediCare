@@ -10,7 +10,7 @@ namespace MediCare.Services.Services;
 
 public sealed class MedicalDocumentService : IMedicalDocumentService
 {
-    private const long MaxFileSizeBytes = 10 * 1024 * 1024; // 10 MB
+    private const long MaxFileSizeBytes = 10 * 1024 * 1024; 
 
     private static readonly HashSet<string> AllowedContentTypes =
         new(StringComparer.OrdinalIgnoreCase)
@@ -187,7 +187,7 @@ public sealed class MedicalDocumentService : IMedicalDocumentService
                         PatientProfileId = patientProfileId,
                         OccurredAtUtc = now,
                         IpAddress = ipAddress,
-                        Details = $"Uploaded '{safeOriginalName}' ({actualBytesWritten} bytes)."
+                        Details = $"Uploaded a document ({actualBytesWritten} bytes)."
                     },
                     ct);
 
@@ -336,11 +336,8 @@ public sealed class MedicalDocumentService : IMedicalDocumentService
 
         var canDelete = false;
 
-        if (string.Equals(actorRole, "Admin", StringComparison.OrdinalIgnoreCase))
-        {
-            canDelete = true;
-        }
-        else if (string.Equals(actorRole, "Patient", StringComparison.OrdinalIgnoreCase))
+       
+        if (string.Equals(actorRole, "Patient", StringComparison.OrdinalIgnoreCase))
         {
             var patient = await _unitOfWork.Patients.GetByUserIdAsync(
                 actorUserId,
@@ -376,7 +373,7 @@ public sealed class MedicalDocumentService : IMedicalDocumentService
                     PatientProfileId = document.PatientProfileId,
                     OccurredAtUtc = now,
                     IpAddress = ipAddress,
-                    Details = $"Soft-deleted document '{document.OriginalFileName}'."
+                    Details = "Soft-deleted a document."
                 },
                 ct);
 
@@ -479,7 +476,7 @@ public sealed class MedicalDocumentService : IMedicalDocumentService
     {
         if (!stream.CanSeek)
         {
-            return true;
+            return false;
         }
 
         var header = new byte[4];

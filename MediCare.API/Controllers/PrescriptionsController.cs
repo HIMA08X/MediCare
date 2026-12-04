@@ -11,7 +11,7 @@ namespace MediCare.API.Controllers;
 [ApiController]
 [Route("api/prescriptions")]
 [Authorize]
-public sealed class PrescriptionsController : ControllerBase
+public sealed class PrescriptionsController : ApiControllerBase
 {
     private readonly IPrescriptionService _prescriptionService;
 
@@ -180,7 +180,7 @@ public sealed class PrescriptionsController : ControllerBase
     }
 
     [HttpGet("doctor")]
-    [Authorize(Policy = "DoctorOnly")]
+    [Authorize(Policy = "ApprovedDoctor")]
     [ProducesResponseType(typeof(PagedResultDto<PrescriptionDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetDoctorPrescriptions(

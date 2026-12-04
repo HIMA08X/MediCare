@@ -11,7 +11,7 @@ namespace MediCare.API.Controllers;
 [ApiController]
 [Route("api/medical-documents")]
 [Authorize]
-public sealed class MedicalDocumentsController : ControllerBase
+public sealed class MedicalDocumentsController : ApiControllerBase
 {
     private readonly IMedicalDocumentService _documentService;
 
@@ -22,7 +22,7 @@ public sealed class MedicalDocumentsController : ControllerBase
 
     [HttpPost]
     [RequestSizeLimit(12 * 1024 * 1024)]
-    [Authorize(Policy = "ApprovedDoctor")]
+    [Authorize(Policy = "PatientOrApprovedDoctor")]
     [Consumes("multipart/form-data")]
     [ProducesResponseType(typeof(MedicalDocumentDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -70,7 +70,7 @@ public sealed class MedicalDocumentsController : ControllerBase
     }
 
     [HttpGet("patients/{patientProfileId:guid}")]
-    [Authorize(Policy = "PatientOnly")]
+    [Authorize(Policy = "PatientOrApprovedDoctor")]
     [ProducesResponseType(typeof(IReadOnlyList<MedicalDocumentDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetPatientDocuments(

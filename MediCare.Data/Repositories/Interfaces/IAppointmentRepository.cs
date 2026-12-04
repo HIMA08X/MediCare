@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 
 namespace MediCare.Data.Repositories.Interfaces
 {
+    public readonly record struct TimeRangeUtc(DateTime StartUtc, DateTime EndUtc);
     public interface IAppointmentRepository
     {
         Task<bool> HasOverlapAsync(
@@ -46,5 +47,16 @@ namespace MediCare.Data.Repositories.Interfaces
             DateTime startUtc,
             DateTime endUtc,
             CancellationToken cancellationToken = default);
+
+        Task<IReadOnlyList<TimeRangeUtc>> GetActiveRangesAsync(
+           Guid doctorProfileId, DateTime fromUtc, DateTime toUtc,
+           CancellationToken cancellationToken = default);
+
+        Task<bool> PatientHasOverlapAsync(
+           Guid patientProfileId,
+           DateTime startUtc,
+           DateTime endUtc,
+           Guid? excludedAppointmentId,
+           CancellationToken cancellationToken = default);
     }
 }

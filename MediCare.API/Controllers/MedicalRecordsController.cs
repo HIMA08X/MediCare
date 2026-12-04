@@ -11,7 +11,7 @@ namespace MediCare.API.Controllers;
 [ApiController]
 [Route("api/medical-records")]
 [Authorize]
-public sealed class MedicalRecordsController : ControllerBase
+public sealed class MedicalRecordsController : ApiControllerBase
 {
     private readonly IMedicalRecordService _medicalRecordService;
 
@@ -143,7 +143,7 @@ public sealed class MedicalRecordsController : ControllerBase
     }
 
     [HttpGet("doctor")]
-    [Authorize(Policy = "DoctorOnly")]
+    [Authorize(Policy = "ApprovedDoctor")]
     [ProducesResponseType(typeof(PagedResultDto<MedicalRecordSummaryDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetDoctorRecords(
@@ -173,7 +173,7 @@ public sealed class MedicalRecordsController : ControllerBase
     }
 
     [HttpGet("patients/{patientProfileId:guid}")]
-    [Authorize(Policy = "DoctorOnly")]
+    [Authorize(Policy = "ApprovedDoctor")]
     [ProducesResponseType(typeof(PagedResultDto<MedicalRecordSummaryDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetPatientRecordsForDoctor(
