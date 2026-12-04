@@ -21,6 +21,8 @@ namespace MediCare.Data.Persistence
 
         }
         public DbSet<DoctorProfile> DoctorProfiles => Set<DoctorProfile>();
+        public DbSet<DoctorCertificate> DoctorCertificates
+            => Set<DoctorCertificate>();
         public DbSet<PatientProfile> PatientProfiles => Set<PatientProfile>();
         public DbSet<Specialization> Specializations => Set<Specialization>();
         public DbSet<DoctorSpecialization> DoctorSpecializations

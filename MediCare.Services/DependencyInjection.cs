@@ -19,6 +19,7 @@ public static class DependencyInjection
         services.AddScoped<IMedicalRecordService, MedicalRecordService>();
         services.AddScoped<IPrescriptionService, PrescriptionService>();
         services.AddScoped<IMedicalDocumentService, MedicalDocumentService>();
+        services.AddScoped<IDoctorCertificateService, DoctorCertificateService>();
         services.AddScoped<IAuditLogService, AuditLogService>();
         services.AddScoped<MediCare.Services.AdminManagement.IAdminPatientService, MediCare.Services.AdminManagement.AdminPatientService>();
         services.AddScoped<MediCare.Services.AdminManagement.IAdminSpecializationService, MediCare.Services.AdminManagement.AdminSpecializationService>();

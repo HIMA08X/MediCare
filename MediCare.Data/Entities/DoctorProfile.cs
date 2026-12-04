@@ -31,5 +31,9 @@ namespace MediCare.Data.Entities
 
         public ICollection<Appointment> Appointments { get; set; }
             = new List<Appointment>();
+
+
+        public ICollection<DoctorCertificate> Certificates { get; set; }
+            = new List<DoctorCertificate>();
     }
 }

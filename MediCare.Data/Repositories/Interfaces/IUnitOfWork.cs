@@ -10,6 +10,7 @@ namespace MediCare.Data.Repositories.Interfaces
 {
     public interface IUnitOfWork
     {
+        IDoctorCertificateRepository DoctorCertificates { get; }
         IAppointmentRepository Appointments { get; }
         IDoctorRepository Doctors { get; }
         IPatientRepository Patients { get; }
