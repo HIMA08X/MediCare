@@ -12,6 +12,7 @@ namespace MediCare.Services.DTOs.Doctors
         public string? City { get; init; }
         public Guid? SpecializationId { get; init; }
         public DateOnly? AvailableOn { get; init; }
+        public int? AvailableWithinDays { get; init; }
         public int PageNumber { get; init; } = 1;
         public int PageSize { get; init; } = 10;
     }

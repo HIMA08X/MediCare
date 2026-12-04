@@ -14,6 +14,8 @@ namespace MediCare.Services.Services
     {
         private const int DefaultPageSize = 10;
         private const int MaximumPageSize = 50;
+        private const int MaximumCandidates = 100;
+        private const int MaximumAvailabilityDays = 14;
 
         private readonly IDoctorScheduleService _doctorScheduleService;
         private readonly IDoctorRepository _doctorRepository;
@@ -41,7 +43,9 @@ namespace MediCare.Services.Services
 
             var pageSize = Math.Min(requestedPageSize, MaximumPageSize);
 
-            if (request.AvailableOn is null)
+            var dates = ResolveDates(request);
+
+            if (dates.Count == 0)
             {
                 var (doctors, totalCount) = await _doctorRepository.SearchPublicAsync(
                     request.Keyword,
@@ -66,25 +70,36 @@ namespace MediCare.Services.Services
 
             var availableDoctors = new List<(DoctorProfile Doctor, DateTime NextSlotUtc)>();
 
-            foreach (var doctor in candidates)
+            foreach (var doctor in candidates.Take(MaximumCandidates))
             {
-                var slotsResult = await _doctorScheduleService.GetAvailableSlotsAsync(
-                    doctor.Id,
-                    request.AvailableOn.Value,
-                    cancellationToken);
+                DateTime? nextSlotUtc = null;
 
-                if (!slotsResult.Succeeded)
+                foreach (var date in dates)
                 {
-                    continue;
+                    var slotsResult = await _doctorScheduleService.GetAvailableSlotsAsync(
+                        doctor.Id,
+                        date,
+                        cancellationToken);
+
+                    if (!slotsResult.Succeeded)
+                    {
+                        continue;
+                    }
+
+                    var firstSlot = slotsResult.Data?
+                        .OrderBy(slot => slot.StartUtc)
+                        .FirstOrDefault();
+
+                    if (firstSlot is not null)
+                    {
+                        nextSlotUtc = firstSlot.StartUtc;
+                        break;
+                    }
                 }
 
-                var firstSlot = slotsResult.Data?
-                    .OrderBy(slot => slot.StartUtc)
-                    .FirstOrDefault();
-
-                if (firstSlot is not null)
+                if (nextSlotUtc.HasValue)
                 {
-                    availableDoctors.Add((doctor, firstSlot.StartUtc));
+                    availableDoctors.Add((doctor, nextSlotUtc.Value));
                 }
             }
 
@@ -101,6 +116,30 @@ namespace MediCare.Services.Services
                 pageNumber,
                 pageSize,
                 availableCount);
+        }
+
+        private static List<DateOnly> ResolveDates(DoctorSearchRequest request)
+        {
+            if (request.AvailableOn is not null)
+            {
+                return new List<DateOnly> { request.AvailableOn.Value };
+            }
+
+            if (request.AvailableWithinDays is > 0)
+            {
+                var days = Math.Min(
+                    request.AvailableWithinDays.Value,
+                    MaximumAvailabilityDays);
+
+                var start = DateOnly.FromDateTime(DateTime.UtcNow);
+
+                return Enumerable
+                    .Range(0, days + 1)
+                    .Select(offset => start.AddDays(offset))
+                    .ToList();
+            }
+
+            return new List<DateOnly>();
         }
 
         private static DoctorCardDto MapDoctor(
