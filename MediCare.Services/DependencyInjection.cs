@@ -20,6 +20,8 @@ public static class DependencyInjection
         services.AddScoped<IPrescriptionService, PrescriptionService>();
         services.AddScoped<IMedicalDocumentService, MedicalDocumentService>();
         services.AddScoped<IAuditLogService, AuditLogService>();
+        services.AddScoped<IPatientProfileService, PatientProfileService>();
+        services.AddScoped<IPatientSummaryService, PatientSummaryService>();
         services.AddScoped<MediCare.Services.AdminManagement.IAdminPatientService, MediCare.Services.AdminManagement.AdminPatientService>();
         services.AddScoped<MediCare.Services.AdminManagement.IAdminSpecializationService, MediCare.Services.AdminManagement.AdminSpecializationService>();
         services.AddScoped<MediCare.Services.AdminManagement.IAdminSettingsService, MediCare.Services.AdminManagement.AdminSettingsService>();
