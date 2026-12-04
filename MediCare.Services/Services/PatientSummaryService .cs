@@ -3,12 +3,7 @@ using MediCare.Data.Enums;
 using MediCare.Data.Repositories.Interfaces;
 using MediCare.Services.DTOs;
 using MediCare.Services.Interfaces;
-using MediCare.Services.PatientManagement;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+
 
 namespace MediCare.Services.Services
 {

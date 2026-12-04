@@ -3,7 +3,6 @@ using MediCare.Data.Enums;
 using MediCare.Data.Repositories.Interfaces;
 using MediCare.Services.DTOs;
 using MediCare.Services.Interfaces;
-using MediCare.Services.PatientManagement;
 using Microsoft.EntityFrameworkCore;
 using System.Text.RegularExpressions;
 
