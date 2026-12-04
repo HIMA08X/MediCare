@@ -247,72 +247,68 @@ namespace MediCare.Services.Services
                 TimeOnly.MinValue,
                 DateTimeKind.Unspecified);
 
-            var slots = new List<AvailableSlotDto>();
-            var nowUtc = DateTime.UtcNow.AddHours(minimumLeadHours);
+            var earliestStartUtc = DateTime.UtcNow.AddHours(minimumLeadHours);
+            var slotLength = TimeSpan.FromMinutes(doctor.SlotMinutes);
+            var candidates = new List<TimeRangeUtc>();
 
-            foreach (var workingPeriod in availability)
+            foreach (var period in availability)
             {
-                var current = workingPeriod.StartTime;
+                var current = period.StartTime.ToTimeSpan();
+                var periodEnd = period.EndTime.ToTimeSpan();
 
-                while (current.AddMinutes(doctor.SlotMinutes) <=
-                       workingPeriod.EndTime)
+                while (current + slotLength <= periodEnd)
                 {
-                    var slotEnd = current.AddMinutes(doctor.SlotMinutes);
+                    var slotEnd = current + slotLength;
 
                     var overlapsBreak =
-                        workingPeriod.BreakStart is not null &&
-                        workingPeriod.BreakEnd is not null &&
-                        current < workingPeriod.BreakEnd.Value &&
-                        slotEnd > workingPeriod.BreakStart.Value;
+                        period.BreakStart is not null && period.BreakEnd is not null &&
+                        current < period.BreakEnd.Value.ToTimeSpan() &&
+                        slotEnd > period.BreakStart.Value.ToTimeSpan();
 
                     if (!overlapsBreak)
                     {
-                        var localStart = localDateTime.Add(current.ToTimeSpan());
-                        var localEnd = localDateTime.Add(slotEnd.ToTimeSpan());
+                        var localStart = localDateTime.Add(current);
+                        var localEnd = localDateTime.Add(slotEnd);
 
                         if (!timeZone.IsInvalidTime(localStart) &&
                             !timeZone.IsInvalidTime(localEnd))
                         {
-                            var startUtc = TimeZoneInfo.ConvertTimeToUtc(
-                                localStart,
-                                timeZone);
+                            var startUtc = TimeZoneInfo.ConvertTimeToUtc(localStart, timeZone);
+                            var endUtc = TimeZoneInfo.ConvertTimeToUtc(localEnd, timeZone);
 
-                            var endUtc = TimeZoneInfo.ConvertTimeToUtc(
-                                localEnd,
-                                timeZone);
-
-                            if (startUtc >= nowUtc)
+                            if (startUtc >= earliestStartUtc)
                             {
-                                var hasTimeOff =
-                                    await _unitOfWork.Doctors.HasTimeOffOverlapAsync(
-                                        doctor.Id,
-                                        startUtc,
-                                        endUtc,
-                                        cancellationToken);
-
-                                var hasAppointment =
-                                    await _unitOfWork.Appointments.HasOverlapAsync(
-                                        doctor.Id,
-                                        startUtc,
-                                        endUtc,
-                                        cancellationToken);
-
-                                if (!hasTimeOff && !hasAppointment)
-                                {
-                                    slots.Add(new AvailableSlotDto(
-                                        startUtc,
-                                        endUtc));
-                                }
+                                candidates.Add(new TimeRangeUtc(startUtc, endUtc));
                             }
                         }
                     }
 
-                    current = current.AddMinutes(doctor.SlotMinutes);
+                    current += slotLength;
                 }
             }
 
-            return ServiceResult<IReadOnlyList<AvailableSlotDto>>.Success(
-                slots.OrderBy(slot => slot.StartUtc).ToList());
+            if (candidates.Count == 0)
+            {
+                return ServiceResult<IReadOnlyList<AvailableSlotDto>>.Success(
+                    Array.Empty<AvailableSlotDto>());
+            }
+
+            var rangeStart = candidates.Min(c => c.StartUtc);
+            var rangeEnd = candidates.Max(c => c.EndUtc);
+
+            var busy = await _unitOfWork.Appointments.GetActiveRangesAsync(
+                doctor.Id, rangeStart, rangeEnd, cancellationToken);
+            var timeOffs = await _unitOfWork.Doctors.GetTimeOffRangesAsync(
+                doctor.Id, rangeStart, rangeEnd, cancellationToken);
+
+            var slots = candidates
+                .Where(c => !busy.Any(b => b.StartUtc < c.EndUtc && b.EndUtc > c.StartUtc) &&
+                            !timeOffs.Any(t => t.StartUtc < c.EndUtc && t.EndUtc > c.StartUtc))
+                .OrderBy(c => c.StartUtc)
+                .Select(c => new AvailableSlotDto(c.StartUtc, c.EndUtc))
+                .ToList();
+
+            return ServiceResult<IReadOnlyList<AvailableSlotDto>>.Success(slots);
         }
 
         private static string? ValidateAvailability(

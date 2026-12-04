@@ -10,7 +10,7 @@ namespace MediCare.API.Controllers;
 [ApiController]
 [Route("api/doctors/me")]
 [Authorize(Policy = "ApprovedDoctor")]
-public sealed class DoctorScheduleController : ControllerBase
+public sealed class DoctorScheduleController : ApiControllerBase
 {
     private readonly IDoctorScheduleService _scheduleService;
 

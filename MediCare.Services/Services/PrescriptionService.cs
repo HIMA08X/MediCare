@@ -4,6 +4,8 @@ using MediCare.Data.Repositories.Interfaces;
 using MediCare.Services.DTOs;
 using MediCare.Services.DTOs.MedicalRecords;
 using MediCare.Services.Interfaces;
+using MediCare.Services.Common;
+using Microsoft.EntityFrameworkCore;
 
 namespace MediCare.Services.Services;
 
@@ -21,10 +23,10 @@ public sealed class PrescriptionService : IPrescriptionService
     }
 
     public async Task<ServiceResult<PrescriptionDto>> CreateAsync(
-        Guid actorUserId,
-        CreatePrescriptionRequest request,
-        string? ipAddress,
-        CancellationToken cancellationToken = default)
+    Guid actorUserId,
+    CreatePrescriptionRequest request,
+    string? ipAddress,
+    CancellationToken cancellationToken = default)
     {
         var validationError = ValidateItems(request.Items);
         if (validationError is not null)
@@ -63,55 +65,79 @@ public sealed class PrescriptionService : IPrescriptionService
                 "You can only issue prescriptions for your own medical records.");
         }
 
-        var prescriptionId = await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+        var existingPrescriptions =
+            await _unitOfWork.Prescriptions.GetByMedicalRecordIdAsync(
+                record.Id,
+                cancellationToken);
+
+        if (existingPrescriptions.Count > 0)
         {
-            var now = DateTime.UtcNow;
-            var newId = Guid.NewGuid();
+            return ServiceResult<PrescriptionDto>.Failure(
+                ServiceError.Conflict,
+                "This medical record already has a prescription. Use supersede to amend it.");
+        }
 
-            var prescription = new Prescription
+        Guid prescriptionId;
+
+        try
+        {
+            prescriptionId = await _unitOfWork.ExecuteInTransactionAsync(async ct =>
             {
-                Id = newId,
-                MedicalRecordId = record.Id,
-                CreatedByDoctorId = doctor.Id,
-                SupersedesPrescriptionId = null,
-                Version = 1,
-                Status = PrescriptionStatus.Active,
-                Instructions = string.IsNullOrWhiteSpace(request.Instructions)
-                    ? null
-                    : request.Instructions.Trim(),
-                CreatedAtUtc = now,
-                Items = request.Items.Select(item => new PrescriptionItem
+                var now = DateTime.UtcNow;
+                var newId = Guid.NewGuid();
+
+                var prescription = new Prescription
                 {
-                    Id = Guid.NewGuid(),
-                    PrescriptionId = newId,
-                    MedicationName = item.MedicationName.Trim(),
-                    Dosage = item.Dosage.Trim(),
-                    Frequency = item.Frequency.Trim(),
-                    DurationDays = item.DurationDays,
-                    Instructions = string.IsNullOrWhiteSpace(item.Instructions)
+                    Id = newId,
+                    MedicalRecordId = record.Id,
+                    CreatedByDoctorId = doctor.Id,
+                    SupersedesPrescriptionId = null,
+                    Version = 1,
+                    Status = PrescriptionStatus.Active,
+                    Instructions = string.IsNullOrWhiteSpace(request.Instructions)
                         ? null
-                        : item.Instructions.Trim()
-                }).ToList()
-            };
+                        : request.Instructions.Trim(),
+                    CreatedAtUtc = now,
+                    Items = request.Items.Select(item => new PrescriptionItem
+                    {
+                        Id = Guid.NewGuid(),
+                        PrescriptionId = newId,
+                        MedicationName = item.MedicationName.Trim(),
+                        Dosage = item.Dosage.Trim(),
+                        Frequency = item.Frequency.Trim(),
+                        DurationDays = item.DurationDays,
+                        Instructions = string.IsNullOrWhiteSpace(item.Instructions)
+                            ? null
+                            : item.Instructions.Trim()
+                    }).ToList()
+                };
 
-            await _unitOfWork.Prescriptions.AddAsync(prescription, ct);
+                await _unitOfWork.Prescriptions.AddAsync(prescription, ct);
 
-            await _unitOfWork.AuditLogs.AddAsync(
-                new AuditLog
-                {
-                    ActorUserId = actorUserId,
-                    Action = "Prescription.Created",
-                    EntityType = nameof(Prescription),
-                    EntityId = newId.ToString(),
-                    PatientProfileId = record.PatientProfileId,
-                    OccurredAtUtc = now,
-                    IpAddress = ipAddress,
-                    Details = $"Issued prescription v1 with {prescription.Items.Count} item(s)."
-                },
-                ct);
+                await _unitOfWork.AuditLogs.AddAsync(
+                    new AuditLog
+                    {
+                        ActorUserId = actorUserId,
+                        Action = "Prescription.Created",
+                        EntityType = nameof(Prescription),
+                        EntityId = newId.ToString(),
+                        PatientProfileId = record.PatientProfileId,
+                        OccurredAtUtc = now,
+                        IpAddress = ipAddress,
+                        Details = $"Issued prescription v1 with {prescription.Items.Count} item(s)."
+                    },
+                    ct);
 
-            return newId;
-        }, cancellationToken);
+                return newId;
+            }, cancellationToken);
+        }
+        catch (DbUpdateException exception)
+            when (SqlErrors.IsUniqueViolation(exception))
+        {
+            return ServiceResult<PrescriptionDto>.Failure(
+                ServiceError.Conflict,
+                "This medical record already has a prescription. Use supersede to amend it.");
+        }
 
         var created = await _unitOfWork.Prescriptions.GetDetailedByIdAsync(
             prescriptionId,
@@ -121,11 +147,11 @@ public sealed class PrescriptionService : IPrescriptionService
     }
 
     public async Task<ServiceResult<PrescriptionDto>> SupersedeAsync(
-        Guid actorUserId,
-        Guid prescriptionId,
-        SupersedePrescriptionRequest request,
-        string? ipAddress,
-        CancellationToken cancellationToken = default)
+    Guid actorUserId,
+    Guid prescriptionId,
+    SupersedePrescriptionRequest request,
+    string? ipAddress,
+    CancellationToken cancellationToken = default)
     {
         var validationError = ValidateItems(request.Items);
         if (validationError is not null)
@@ -171,58 +197,70 @@ public sealed class PrescriptionService : IPrescriptionService
                 "Only active prescriptions can be superseded.");
         }
 
-        var newPrescriptionId = await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+        Guid newPrescriptionId;
+
+        try
         {
-            var now = DateTime.UtcNow;
-            var newId = Guid.NewGuid();
-            var nextVersion = existing.Version + 1;
-
-            existing.Status = PrescriptionStatus.Superseded;
-
-            var replacement = new Prescription
+            newPrescriptionId = await _unitOfWork.ExecuteInTransactionAsync(async ct =>
             {
-                Id = newId,
-                MedicalRecordId = existing.MedicalRecordId,
-                CreatedByDoctorId = doctor.Id,
-                SupersedesPrescriptionId = existing.Id,
-                Version = nextVersion,
-                Status = PrescriptionStatus.Active,
-                Instructions = string.IsNullOrWhiteSpace(request.Instructions)
-                    ? null
-                    : request.Instructions.Trim(),
-                CreatedAtUtc = now,
-                Items = request.Items.Select(item => new PrescriptionItem
+                var now = DateTime.UtcNow;
+                var newId = Guid.NewGuid();
+                var nextVersion = existing.Version + 1;
+
+                existing.Status = PrescriptionStatus.Superseded;
+
+                var replacement = new Prescription
                 {
-                    Id = Guid.NewGuid(),
-                    PrescriptionId = newId,
-                    MedicationName = item.MedicationName.Trim(),
-                    Dosage = item.Dosage.Trim(),
-                    Frequency = item.Frequency.Trim(),
-                    DurationDays = item.DurationDays,
-                    Instructions = string.IsNullOrWhiteSpace(item.Instructions)
+                    Id = newId,
+                    MedicalRecordId = existing.MedicalRecordId,
+                    CreatedByDoctorId = doctor.Id,
+                    SupersedesPrescriptionId = existing.Id,
+                    Version = nextVersion,
+                    Status = PrescriptionStatus.Active,
+                    Instructions = string.IsNullOrWhiteSpace(request.Instructions)
                         ? null
-                        : item.Instructions.Trim()
-                }).ToList()
-            };
+                        : request.Instructions.Trim(),
+                    CreatedAtUtc = now,
+                    Items = request.Items.Select(item => new PrescriptionItem
+                    {
+                        Id = Guid.NewGuid(),
+                        PrescriptionId = newId,
+                        MedicationName = item.MedicationName.Trim(),
+                        Dosage = item.Dosage.Trim(),
+                        Frequency = item.Frequency.Trim(),
+                        DurationDays = item.DurationDays,
+                        Instructions = string.IsNullOrWhiteSpace(item.Instructions)
+                            ? null
+                            : item.Instructions.Trim()
+                    }).ToList()
+                };
 
-            await _unitOfWork.Prescriptions.AddAsync(replacement, ct);
+                await _unitOfWork.Prescriptions.AddAsync(replacement, ct);
 
-            await _unitOfWork.AuditLogs.AddAsync(
-                new AuditLog
-                {
-                    ActorUserId = actorUserId,
-                    Action = "Prescription.Superseded",
-                    EntityType = nameof(Prescription),
-                    EntityId = newId.ToString(),
-                    PatientProfileId = existing.MedicalRecord.PatientProfileId,
-                    OccurredAtUtc = now,
-                    IpAddress = ipAddress,
-                    Details = $"Superseded prescription {existing.Id} with v{nextVersion}."
-                },
-                ct);
+                await _unitOfWork.AuditLogs.AddAsync(
+                    new AuditLog
+                    {
+                        ActorUserId = actorUserId,
+                        Action = "Prescription.Superseded",
+                        EntityType = nameof(Prescription),
+                        EntityId = newId.ToString(),
+                        PatientProfileId = existing.MedicalRecord.PatientProfileId,
+                        OccurredAtUtc = now,
+                        IpAddress = ipAddress,
+                        Details = $"Superseded prescription {existing.Id} with v{nextVersion}."
+                    },
+                    ct);
 
-            return newId;
-        }, cancellationToken);
+                return newId;
+            }, cancellationToken);
+        }
+        catch (DbUpdateException exception)
+            when (SqlErrors.IsUniqueViolation(exception))
+        {
+            return ServiceResult<PrescriptionDto>.Failure(
+                ServiceError.Conflict,
+                "This prescription was already amended by another request. Reload and try again.");
+        }
 
         var updated = await _unitOfWork.Prescriptions.GetDetailedByIdAsync(
             newPrescriptionId,
@@ -298,7 +336,7 @@ public sealed class PrescriptionService : IPrescriptionService
                     PatientProfileId = existing.MedicalRecord.PatientProfileId,
                     OccurredAtUtc = now,
                     IpAddress = ipAddress,
-                    Details = $"Cancelled prescription v{existing.Version}: {existing.CancellationReason}"
+                    Details = $"Cancelled prescription v{existing.Version}."
                 },
                 ct);
 
@@ -374,11 +412,10 @@ public sealed class PrescriptionService : IPrescriptionService
                 }
             }
         }
-        else if (!string.Equals(actorRole, "Admin", StringComparison.OrdinalIgnoreCase))
+        else
         {
             return ServiceResult<PrescriptionDto>.Failure(
-                ServiceError.Forbidden,
-                "Access denied.");
+                ServiceError.Forbidden, "Access denied.");
         }
 
         await _auditLogService.LogAsync(

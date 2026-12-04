@@ -4,6 +4,8 @@ using MediCare.Data.Repositories.Interfaces;
 using MediCare.Services.DTOs;
 using MediCare.Services.DTOs.MedicalRecords;
 using MediCare.Services.Interfaces;
+using MediCare.Services.Common;
+using Microsoft.EntityFrameworkCore;
 
 namespace MediCare.Services.Services;
 
@@ -71,6 +73,12 @@ public sealed class MedicalRecordService : IMedicalRecordService
                 ServiceError.Conflict,
                 "Medical records can only be created for confirmed or completed appointments.");
         }
+        if (appointment.StartUtc > DateTime.UtcNow)
+        {
+            return ServiceResult<MedicalRecordDetailsDto>.Failure(
+                ServiceError.Conflict,
+                "A medical record cannot be created before the appointment starts.");
+        }
 
         var existingRecord = await _unitOfWork.MedicalRecords.GetByAppointmentIdAsync(
             request.AppointmentId,
@@ -82,42 +90,80 @@ public sealed class MedicalRecordService : IMedicalRecordService
                 ServiceError.Conflict,
                 "A medical record already exists for this appointment.");
         }
+        Guid recordId;
 
-        var recordId = await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+        try
         {
-            var now = DateTime.UtcNow;
-
-            var record = new MedicalRecord
+            recordId = await _unitOfWork.ExecuteInTransactionAsync(async ct =>
             {
-                Id = Guid.NewGuid(),
-                AppointmentId = appointment.Id,
-                PatientProfileId = appointment.PatientProfileId,
-                DoctorProfileId = doctor.Id,
-                Symptoms = request.Symptoms.Trim(),
-                Diagnosis = request.Diagnosis.Trim(),
-                TreatmentNotes = request.TreatmentNotes.Trim(),
-                CurrentRevision = 1,
-                CreatedAtUtc = now
-            };
+                var now = DateTime.UtcNow;
 
-            await _unitOfWork.MedicalRecords.AddAsync(record, ct);
-
-            await _unitOfWork.AuditLogs.AddAsync(
-                new AuditLog
+                var record = new MedicalRecord
                 {
-                    ActorUserId = actorUserId,
-                    Action = "MedicalRecord.Created",
-                    EntityType = nameof(MedicalRecord),
-                    EntityId = record.Id.ToString(),
-                    PatientProfileId = record.PatientProfileId,
-                    OccurredAtUtc = now,
-                    IpAddress = ipAddress,
-                    Details = $"Created medical record for appointment {appointment.Id}."
-                },
-                ct);
+                    Id = Guid.NewGuid(),
+                    AppointmentId = appointment.Id,
+                    PatientProfileId = appointment.PatientProfileId,
+                    DoctorProfileId = doctor.Id,
+                    Symptoms = request.Symptoms.Trim(),
+                    Diagnosis = request.Diagnosis.Trim(),
+                    TreatmentNotes = request.TreatmentNotes.Trim(),
+                    CurrentRevision = 1,
+                    CreatedAtUtc = now
+                };
 
-            return record.Id;
-        }, cancellationToken);
+                await _unitOfWork.MedicalRecords.AddAsync(record, ct);
+
+                
+                await _unitOfWork.MedicalRecords.AddRevisionAsync(
+                    new MedicalRecordRevision
+                    {
+                        Id = Guid.NewGuid(),
+                        MedicalRecordId = record.Id,
+                        EditedByUserId = actorUserId,
+                        RevisionNumber = 1,
+                        Symptoms = record.Symptoms,
+                        Diagnosis = record.Diagnosis,
+                        TreatmentNotes = record.TreatmentNotes,
+                        EditedAtUtc = now
+                    },
+                    ct);
+
+               
+                if (appointment.Status == AppointmentStatus.Confirmed)
+                {
+                    appointment.Status = AppointmentStatus.Completed;
+                }
+
+                await _unitOfWork.AuditLogs.AddAsync(
+                    new AuditLog
+                    {
+                        ActorUserId = actorUserId,
+                        Action = "MedicalRecord.Created",
+                        EntityType = nameof(MedicalRecord),
+                        EntityId = record.Id.ToString(),
+                        PatientProfileId = record.PatientProfileId,
+                        OccurredAtUtc = now,
+                        IpAddress = ipAddress,
+                        Details = $"Created medical record for appointment {appointment.Id}."
+                    },
+                    ct);
+
+                return record.Id;
+            }, cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return ServiceResult<MedicalRecordDetailsDto>.Failure(
+                ServiceError.Conflict,
+                "The appointment was changed by another request. Refresh and try again.");
+        }
+        catch (DbUpdateException exception)
+            when (SqlErrors.IsUniqueViolation(exception))
+        {
+            return ServiceResult<MedicalRecordDetailsDto>.Failure(
+                ServiceError.Conflict,
+                "A medical record already exists for this appointment.");
+        }
 
         var createdRecord = await _unitOfWork.MedicalRecords.GetDetailedByIdAsync(
             recordId,
@@ -128,11 +174,11 @@ public sealed class MedicalRecordService : IMedicalRecordService
     }
 
     public async Task<ServiceResult<MedicalRecordDetailsDto>> UpdateAsync(
-        Guid actorUserId,
-        Guid recordId,
-        UpdateMedicalRecordRequest request,
-        string? ipAddress,
-        CancellationToken cancellationToken = default)
+    Guid actorUserId,
+    Guid recordId,
+    UpdateMedicalRecordRequest request,
+    string? ipAddress,
+    CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(request.Symptoms) ||
             string.IsNullOrWhiteSpace(request.Diagnosis) ||
@@ -172,46 +218,56 @@ public sealed class MedicalRecordService : IMedicalRecordService
                 "Only the doctor who created this medical record can update it.");
         }
 
-        await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+        try
         {
-            var now = DateTime.UtcNow;
-
-            var revision = new MedicalRecordRevision
+            await _unitOfWork.ExecuteInTransactionAsync(async ct =>
             {
-                Id = Guid.NewGuid(),
-                MedicalRecordId = record.Id,
-                EditedByUserId = actorUserId,
-                RevisionNumber = record.CurrentRevision,
-                Symptoms = record.Symptoms,
-                Diagnosis = record.Diagnosis,
-                TreatmentNotes = record.TreatmentNotes,
-                EditedAtUtc = now
-            };
+                var now = DateTime.UtcNow;
 
-            await _unitOfWork.MedicalRecords.AddRevisionAsync(revision, ct);
+                record.Symptoms = request.Symptoms.Trim();
+                record.Diagnosis = request.Diagnosis.Trim();
+                record.TreatmentNotes = request.TreatmentNotes.Trim();
+                record.CurrentRevision += 1;
+                record.UpdatedAtUtc = now;
 
-            record.Symptoms = request.Symptoms.Trim();
-            record.Diagnosis = request.Diagnosis.Trim();
-            record.TreatmentNotes = request.TreatmentNotes.Trim();
-            record.CurrentRevision += 1;
-            record.UpdatedAtUtc = now;
+                await _unitOfWork.MedicalRecords.AddRevisionAsync(
+                    new MedicalRecordRevision
+                    {
+                        Id = Guid.NewGuid(),
+                        MedicalRecordId = record.Id,
+                        EditedByUserId = actorUserId,
+                        RevisionNumber = record.CurrentRevision,
+                        Symptoms = record.Symptoms,
+                        Diagnosis = record.Diagnosis,
+                        TreatmentNotes = record.TreatmentNotes,
+                        EditedAtUtc = now
+                    },
+                    ct);
 
-            await _unitOfWork.AuditLogs.AddAsync(
-                new AuditLog
-                {
-                    ActorUserId = actorUserId,
-                    Action = "MedicalRecord.Updated",
-                    EntityType = nameof(MedicalRecord),
-                    EntityId = record.Id.ToString(),
-                    PatientProfileId = record.PatientProfileId,
-                    OccurredAtUtc = now,
-                    IpAddress = ipAddress,
-                    Details = $"Updated medical record to revision {record.CurrentRevision}."
-                },
-                ct);
+                await _unitOfWork.AuditLogs.AddAsync(
+                    new AuditLog
+                    {
+                        ActorUserId = actorUserId,
+                        Action = "MedicalRecord.Updated",
+                        EntityType = nameof(MedicalRecord),
+                        EntityId = record.Id.ToString(),
+                        PatientProfileId = record.PatientProfileId,
+                        OccurredAtUtc = now,
+                        IpAddress = ipAddress,
+                        Details = $"Updated medical record to revision {record.CurrentRevision}."
+                    },
+                    ct);
 
-            return true;
-        }, cancellationToken);
+                return true;
+            }, cancellationToken);
+        }
+        catch (DbUpdateException exception)
+            when (SqlErrors.IsUniqueViolation(exception))
+        {
+            return ServiceResult<MedicalRecordDetailsDto>.Failure(
+                ServiceError.Conflict,
+                "The record was modified by another request. Reload and try again.");
+        }
 
         var updatedRecord = await _unitOfWork.MedicalRecords.GetDetailedByIdAsync(
             recordId,
@@ -222,11 +278,11 @@ public sealed class MedicalRecordService : IMedicalRecordService
     }
 
     public async Task<ServiceResult<MedicalRecordDetailsDto>> GetByIdAsync(
-        Guid actorUserId,
-        string actorRole,
-        Guid recordId,
-        string? ipAddress,
-        CancellationToken cancellationToken = default)
+    Guid actorUserId,
+    string actorRole,
+    Guid recordId,
+    string? ipAddress,
+    CancellationToken cancellationToken = default)
     {
         var record = await _unitOfWork.MedicalRecords.GetDetailedByIdAsync(
             recordId,
@@ -239,18 +295,16 @@ public sealed class MedicalRecordService : IMedicalRecordService
                 "Medical record was not found.");
         }
 
+        var allowed = false;
+
         if (string.Equals(actorRole, "Patient", StringComparison.OrdinalIgnoreCase))
         {
             var patient = await _unitOfWork.Patients.GetByUserIdAsync(
                 actorUserId,
                 cancellationToken);
 
-            if (patient is null || patient.Id != record.PatientProfileId)
-            {
-                return ServiceResult<MedicalRecordDetailsDto>.Failure(
-                    ServiceError.Forbidden,
-                    "You are not authorized to view this medical record.");
-            }
+            allowed = patient is not null &&
+                      patient.Id == record.PatientProfileId;
         }
         else if (string.Equals(actorRole, "Doctor", StringComparison.OrdinalIgnoreCase))
         {
@@ -258,27 +312,32 @@ public sealed class MedicalRecordService : IMedicalRecordService
                 actorUserId,
                 cancellationToken);
 
-            if (doctor is null)
+            if (doctor is not null)
             {
-                return ServiceResult<MedicalRecordDetailsDto>.Failure(
-                    ServiceError.Forbidden,
-                    "Doctor profile was not found.");
-            }
-
-            if (doctor.Id != record.DoctorProfileId)
-            {
-                var hasRelationship = await _unitOfWork.MedicalRecords
-                    .HasDoctorPatientRelationshipAsync(
-                        doctor.Id,
-                        record.PatientProfileId,
-                        cancellationToken);
+                allowed = doctor.Id == record.DoctorProfileId ||
+                          await _unitOfWork.MedicalRecords
+                              .HasDoctorPatientRelationshipAsync(
+                                  doctor.Id,
+                                  record.PatientProfileId,
+                                  cancellationToken);
             }
         }
-        else if (!string.Equals(actorRole, "Admin", StringComparison.OrdinalIgnoreCase))
+
+        if (!allowed)
         {
+            await _auditLogService.LogAsync(
+                actorUserId,
+                "MedicalRecord.AccessDenied",
+                nameof(MedicalRecord),
+                record.Id.ToString(),
+                record.PatientProfileId,
+                ipAddress,
+                null,
+                cancellationToken);
+
             return ServiceResult<MedicalRecordDetailsDto>.Failure(
                 ServiceError.Forbidden,
-                "Access denied.");
+                "You are not authorized to view this medical record.");
         }
 
         await _auditLogService.LogAsync(

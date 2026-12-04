@@ -16,6 +16,6 @@ public sealed class RejectAppointmentRequest
 
 public sealed class CancelAppointmentRequest
 {
-    [StringLength(500)]
+    [StringLength(300)]
     public string? Reason { get; init; }
 }

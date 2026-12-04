@@ -115,6 +115,20 @@ public sealed class AppointmentService : IAppointmentService
                             ServiceError.Conflict,
                             "The selected appointment time is no longer available.");
                     }
+                    var patientBusy =
+                        await _unitOfWork.Appointments.PatientHasOverlapAsync(
+                            patient.Id,
+                            request.StartUtc,
+                            endUtc,
+                            null,
+                            token);
+
+                    if (patientBusy)
+                    {
+                        return ServiceResult<Guid>.Failure(
+                            ServiceError.Conflict,
+                            "You already have another appointment at this time.");
+                    }
 
                     var appointment = new Appointment
                     {
@@ -200,6 +214,17 @@ public sealed class AppointmentService : IAppointmentService
                         return ServiceResult<Guid>.Failure(
                             ServiceError.Conflict,
                             "Only pending appointments can be confirmed.");
+                    }
+                    if (appointment.StartUtc <= DateTime.UtcNow)
+                    {
+                        return ServiceResult<Guid>.Failure(ServiceError.Conflict,
+                            "The appointment time has already passed.");
+                    }
+                    if (appointment.StartUtc <= DateTime.UtcNow)
+                    {
+                        return ServiceResult<Guid>.Failure(
+                            ServiceError.Conflict,
+                            "The appointment time has already passed.");
                     }
 
                     appointment.Status = AppointmentStatus.Confirmed;
@@ -660,6 +685,27 @@ public sealed class AppointmentService : IAppointmentService
                             ServiceError.Conflict,
                             "The selected appointment time is no longer available.");
                     }
+                    if (request.StartUtc == oldAppointment.StartUtc)
+                    {
+                        return ServiceResult<Guid>.Failure(
+                            ServiceError.ValidationFailed,
+                            "Choose a time different from the current appointment.");
+                    }
+
+                    var patientBusy =
+                        await _unitOfWork.Appointments.PatientHasOverlapAsync(
+                            patient.Id,
+                            request.StartUtc,
+                            newEndUtc,
+                            oldAppointment.Id,
+                            token);
+
+                    if (patientBusy)
+                    {
+                        return ServiceResult<Guid>.Failure(
+                            ServiceError.Conflict,
+                            "You already have another appointment at this time.");
+                    }
 
                     var newAppointment = new Appointment
                     {
@@ -1027,12 +1073,13 @@ public sealed class AppointmentService : IAppointmentService
             UserId = userId,
             AppointmentId = appointmentId,
             Channel = NotificationChannel.InApp,
-            Status = NotificationStatus.Pending,
+            Status = NotificationStatus.Sent,
             Type = type,
             Payload = System.Text.Json.JsonSerializer.Serialize(
                 new { appointmentId }),
             DedupKey = dedupKey,
             ScheduledAtUtc = DateTime.UtcNow,
+            SentAtUtc = DateTime.UtcNow,
             CreatedAtUtc = DateTime.UtcNow
         };
 

@@ -144,5 +144,38 @@ namespace MediCare.Data.Repositories
                 .OrderBy(appointment => appointment.StartUtc)
                 .ToListAsync(cancellationToken);
         }
+        public async Task<IReadOnlyList<TimeRangeUtc>> GetActiveRangesAsync(
+            Guid doctorProfileId, DateTime fromUtc, DateTime toUtc,
+            CancellationToken cancellationToken = default)
+        {
+            var rows = await _dbContext.Appointments.AsNoTracking()
+                .Where(a => a.DoctorProfileId == doctorProfileId &&
+                            (a.Status == AppointmentStatus.Pending ||
+                             a.Status == AppointmentStatus.Confirmed) &&
+                            a.StartUtc < toUtc && a.EndUtc > fromUtc)
+                .Select(a => new { a.StartUtc, a.EndUtc })
+                .ToListAsync(cancellationToken);
+
+            return rows.Select(r => new TimeRangeUtc(r.StartUtc, r.EndUtc)).ToList();
+        }
+        public Task<bool> PatientHasOverlapAsync(
+            Guid patientProfileId,
+            DateTime startUtc,
+            DateTime endUtc,
+            Guid? excludedAppointmentId,
+            CancellationToken cancellationToken = default)
+        {
+            return _dbContext.Appointments.AnyAsync(
+                appointment =>
+                    appointment.PatientProfileId == patientProfileId &&
+                    (excludedAppointmentId == null ||
+                     appointment.Id != excludedAppointmentId) &&
+                    (appointment.Status == AppointmentStatus.Pending ||
+                     appointment.Status == AppointmentStatus.Confirmed) &&
+                    appointment.StartUtc < endUtc &&
+                    appointment.EndUtc > startUtc,
+                cancellationToken);
+        }
+
     }
 }
