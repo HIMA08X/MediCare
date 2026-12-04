@@ -23,6 +23,7 @@ namespace MediCare.Data.Repositories
             IMedicalRecordRepository medicalRecords,
             IPrescriptionRepository prescriptions,
             IMedicalDocumentRepository medicalDocuments,
+            IDoctorCertificateRepository doctorCertificates,
             IAuditLogRepository auditLogs)
         {
             _dbContext = dbContext;
@@ -33,6 +34,7 @@ namespace MediCare.Data.Repositories
             MedicalRecords = medicalRecords;
             Prescriptions = prescriptions;
             MedicalDocuments = medicalDocuments;
+            DoctorCertificates = doctorCertificates;
             AuditLogs = auditLogs;
         }
 
@@ -44,6 +46,7 @@ namespace MediCare.Data.Repositories
         public IMedicalRecordRepository MedicalRecords { get; }
         public IPrescriptionRepository Prescriptions { get; }
         public IMedicalDocumentRepository MedicalDocuments { get; }
+        public IDoctorCertificateRepository DoctorCertificates { get; }
         public IAuditLogRepository AuditLogs { get; }
 
         public Task<int> SaveChangesAsync(

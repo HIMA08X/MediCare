@@ -2,6 +2,7 @@
 using MediCare.Data.Enums;
 using MediCare.Services.DTOs;
 using MediCare.Services.DTOs.Auth;
+using MediCare.Services.DTOs.Doctors;
 using MediCare.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -15,10 +16,14 @@ namespace MediCare.API.Controllers;
 public sealed class AuthController : ApiControllerBase
 {
     private readonly IAuthService _authService;
+    private readonly IDoctorCertificateService _certificateService;
 
-    public AuthController(IAuthService authService)
+    public AuthController(
+        IAuthService authService,
+        IDoctorCertificateService certificateService)
     {
         _authService = authService;
+        _certificateService = certificateService;
     }
 
     [HttpPost("register/patient")]
@@ -69,6 +74,72 @@ public sealed class AuthController : ApiControllerBase
         return StatusCode(
             StatusCodes.Status201Created,
             result.Data);
+    }
+
+    [HttpPost("register/doctor-with-certificates")]
+    [AllowAnonymous]
+    [RequestSizeLimit(25 * 1024 * 1024)]
+    [Consumes("multipart/form-data")]
+    [ProducesResponseType(
+        typeof(RegistrationResponse),
+        StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> RegisterDoctorWithCertificates(
+        [FromForm] RegisterDoctorWithCertificatesForm form,
+        CancellationToken cancellationToken)
+    {
+        if (form.GraduationCertificate is null || form.GraduationCertificate.Length == 0)
+        {
+            return BadRequest(new { message = "Graduation certificate file is required." });
+        }
+
+        if (form.ProfessionalCertificate is null || form.ProfessionalCertificate.Length == 0)
+        {
+            return BadRequest(new { message = "Professional & board certificate file is required." });
+        }
+
+        var registrationRequest = new RegisterDoctorRequest
+        {
+            FullName = form.FullName,
+            Email = form.Email,
+            PhoneNumber = form.PhoneNumber,
+            Password = form.Password,
+            ConfirmPassword = form.ConfirmPassword,
+            LicenseNumber = form.LicenseNumber,
+            Bio = form.Bio,
+            City = form.City,
+            ConsultationFee = form.ConsultationFee,
+            SlotMinutes = form.SlotMinutes,
+            SpecializationIds = form.SpecializationIds
+        };
+
+        await using var gradStream = form.GraduationCertificate.OpenReadStream();
+        await using var profStream = form.ProfessionalCertificate.OpenReadStream();
+
+        var result = await _certificateService.RegisterDoctorWithCertificatesAsync(
+            registrationRequest,
+            new CertificateFileInput(
+                DoctorCertificateType.GraduationCertificate,
+                gradStream,
+                form.GraduationCertificate.FileName,
+                form.GraduationCertificate.ContentType,
+                form.GraduationCertificate.Length),
+            new CertificateFileInput(
+                DoctorCertificateType.ProfessionalBoardCertificate,
+                profStream,
+                form.ProfessionalCertificate.FileName,
+                form.ProfessionalCertificate.ContentType,
+                form.ProfessionalCertificate.Length),
+            GetClientIpAddress(),
+            cancellationToken);
+
+        if (!result.Succeeded)
+        {
+            return MapFailure(result);
+        }
+
+        return StatusCode(StatusCodes.Status201Created, result.Data);
     }
 
     [HttpPost("login")]
@@ -203,5 +274,22 @@ public sealed class AuthController : ApiControllerBase
         }
 
         return NoContent();
+    }
+
+    public sealed class RegisterDoctorWithCertificatesForm
+    {
+        public string FullName { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public string PhoneNumber { get; set; } = string.Empty;
+        public string Password { get; set; } = string.Empty;
+        public string ConfirmPassword { get; set; } = string.Empty;
+        public string LicenseNumber { get; set; } = string.Empty;
+        public string? Bio { get; set; }
+        public string City { get; set; } = string.Empty;
+        public decimal ConsultationFee { get; set; }
+        public short SlotMinutes { get; set; } = 30;
+        public List<Guid> SpecializationIds { get; set; } = new();
+        public IFormFile GraduationCertificate { get; set; } = null!;
+        public IFormFile ProfessionalCertificate { get; set; } = null!;
     }
 }
