@@ -21,6 +21,7 @@ public static class DependencyInjection
         services.AddScoped<IMedicalDocumentService, MedicalDocumentService>();
         services.AddScoped<IAuditLogService, AuditLogService>();
         services.AddScoped<IAdminDoctorService, AdminDoctorService>();
+        services.AddScoped<INotificationService, NotificationService>();
 
         return services;
     }
