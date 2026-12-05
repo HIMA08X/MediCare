@@ -16,6 +16,7 @@ using Microsoft.OpenApi.Models;
 using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
+using MediCare.API.Workers;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -71,8 +72,14 @@ var builder = WebApplication.CreateBuilder(args);
      builder.Services.AddScoped<
          IAuthEmailSender,
          SmtpAuthEmailSender>();
-
-var jwtOptions = builder.Configuration
+     builder.Services.AddScoped<INotificationEmailSender, SmtpNotificationEmailSender>();
+     
+     builder.Services.Configure<NotificationWorkerOptions>(
+          builder.Configuration.GetSection(NotificationWorkerOptions.SectionName));
+     
+     builder.Services.AddHostedService<NotificationDispatchWorker>();
+     
+     var jwtOptions = builder.Configuration
          .GetSection(JwtOptions.SectionName)
          .Get<JwtOptions>()
          ?? throw new InvalidOperationException(
