@@ -23,6 +23,7 @@ public static class DependencyInjection
         services.AddScoped<IAuditLogService, AuditLogService>();
         services.AddScoped<IPatientProfileService, PatientProfileService>();
         services.AddScoped<IPatientSummaryService, PatientSummaryService>();
+        services.AddScoped<MediCare.Services.NotificationDelivery.INotificationEmailService, MediCare.Services.NotificationDelivery.NotificationEmailService>();
         services.AddScoped<MediCare.Services.AppointmentQueries.IAppointmentQueryService, MediCare.Services.AppointmentQueries.AppointmentQueryService>();
         services.AddScoped<MediCare.Services.DoctorManagement.IDoctorProfileService, MediCare.Services.DoctorManagement.DoctorProfileService>();
         services.AddScoped<MediCare.Services.AdminAccounts.IAdminAccountService, MediCare.Services.AdminAccounts.AdminAccountService>();

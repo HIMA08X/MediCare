@@ -1,5 +1,6 @@
 ﻿using MediCare.Data.Entities;
 using MediCare.Data.Enums;
+using MediCare.Data.Constants;
 using MediCare.Data.Persistence;
 using MediCare.Data.Repositories.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -94,26 +95,59 @@ namespace MediCare.Data.Repositories
         }
 
         public async Task AddNotificationAsync(
-     Notification notification,
-     CancellationToken cancellationToken = default)
+            Notification notification,
+            CancellationToken cancellationToken = default)
         {
-            if (notification.Channel == NotificationChannel.InApp &&
-                !notification.Type.StartsWith("Doctor", StringComparison.Ordinal))
+            if (notification.Channel != NotificationChannel.InApp)
             {
-                var inAppEnabled = await _dbContext.NotificationPreferences
+                await _dbContext.Notifications.AddAsync(
+                    notification,
+                    cancellationToken);
+
+                return;
+            }
+
+            var isAccountNotice = notification.Type.StartsWith(
+                "Doctor",
+                StringComparison.Ordinal);
+
+            var inAppEnabled = true;
+
+            if (!isAccountNotice)
+            {
+                var preference = await _dbContext.NotificationPreferences
                     .Where(p => p.UserId == notification.UserId)
                     .Select(p => (bool?)p.InAppEnabled)
                     .FirstOrDefaultAsync(cancellationToken);
 
-                if (inAppEnabled == false)
-                {
-                    return;  
-                }
+                inAppEnabled = preference != false;
             }
 
-            await _dbContext.Notifications.AddAsync(
-                notification,
-                cancellationToken);
+            if (inAppEnabled)
+            {
+                await _dbContext.Notifications.AddAsync(
+                    notification,
+                    cancellationToken);
+            }
+
+            if (NotificationTypes.EmailTypes.Contains(notification.Type))
+            {
+                await _dbContext.Notifications.AddAsync(
+                    new Notification
+                    {
+                        Id = Guid.NewGuid(),
+                        UserId = notification.UserId,
+                        AppointmentId = notification.AppointmentId,
+                        Channel = NotificationChannel.Email,
+                        Status = NotificationStatus.Pending,
+                        Type = notification.Type,
+                        Payload = "{}",
+                        DedupKey = $"email:{notification.DedupKey}",
+                        ScheduledAtUtc = notification.ScheduledAtUtc,
+                        CreatedAtUtc = notification.CreatedAtUtc
+                    },
+                    cancellationToken);
+            }
         }
     }
 }
