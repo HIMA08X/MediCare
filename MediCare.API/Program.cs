@@ -1,3 +1,4 @@
+using MediCare.API.Converters;
 using MediCare.API.Extensions;
 using MediCare.API.Options;
 using MediCare.API.Services;
@@ -15,14 +16,18 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using System.Security.Claims;
 using System.Text;
+using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using MediCare.API.Workers;
 
 var builder = WebApplication.CreateBuilder(args);
 
     builder.Services.AddControllers().AddJsonOptions(options =>
+    {
         options.JsonSerializerOptions.Converters.Add(
-                new System.Text.Json.Serialization.JsonStringEnumConverter()));
+            new System.Text.Json.Serialization.JsonStringEnumConverter());
+        options.JsonSerializerOptions.Converters.Add(new TimeOnlyJsonConverter());
+    });
 
      builder.Services.AddRateLimiter(options =>
      {
