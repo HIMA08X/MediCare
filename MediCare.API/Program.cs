@@ -250,8 +250,17 @@ var builder = WebApplication.CreateBuilder(args);
                  .AllowAnyMethod();
          });
      });
-     
-     builder.Services.AddEndpointsApiExplorer();
+     builder.Services.AddCors(options =>
+     {
+         options.AddPolicy("AllowFrontend", policy =>
+         {
+             policy.WithOrigins(reactOrigins)
+                   .AllowAnyHeader()
+                   .AllowAnyMethod();
+         });
+     });
+
+builder.Services.AddEndpointsApiExplorer();
      
      builder.Services.AddSwaggerGen(options =>
      {
